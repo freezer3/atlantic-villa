@@ -15,11 +15,13 @@ every booking lives. Each run:
 
 Safety rules (tests in tests/test_channel_sync.py):
 
-- A feed that fails to download, is not iCal, or suddenly goes from >= 2 synced
-  reservations to 0 is skipped: its existing events stay in Google and stay
-  blocked in every mirror. The script still finishes every healthy listing,
-  then exits 1, so the run goes red and alert-router.yml opens one issue per
-  outage (assigned to the owner = an email) and closes it on recovery.
+- A download that fails on the network, with a 5xx or with a 429 is retried
+  twice (_fetch). A feed that still fails to download, is not iCal, or
+  suddenly goes from >= 2 synced reservations to 0 is skipped: its existing
+  events stay in Google and stay blocked in every mirror. The script still
+  finishes every healthy listing, then exits 1, so the run goes red and
+  alert-router.yml opens one issue per outage (assigned to the owner = an
+  email) and closes it on recovery.
 - Airbnb: only ``SUMMARY:Reserved`` events are reservations. "Airbnb (Not
   available)" covers prep time, advance notice and dates Airbnb closed because
   of an imported calendar; syncing those back would loop.
@@ -58,6 +60,7 @@ import json
 import os
 import pathlib
 import sys
+import time
 import urllib.request
 from zoneinfo import ZoneInfo
 
@@ -292,15 +295,24 @@ def _list_events(session, cal_id: str, today: dt.date) -> list[dict]:
             return items
 
 
-def _fetch(url: str) -> str | Exception:
-    try:  # Request() too: a malformed URL's error text would print the token
-        req = urllib.request.Request(url, headers={"User-Agent": "villa-atlantic-sync/1.0"})
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return resp.read().decode("utf-8", "replace")
-    except Exception as err:  # reported per listing; never echo err: it can contain the token
-        return OSError(
-            " ".join(str(x) for x in (type(err).__name__, getattr(err, "code", "")) if x)
-        )
+def _fetch(listing: str, url: str, attempts: int = 3, wait: float = 10) -> str | Exception:
+    """Export text, or the last error. A dropped connection or a timeout is retried, so
+    one network blip does not fail the run (URLError on a single listing, 11-12.2026);
+    an outage that outlasts the retries still fails that listing. HTTP 4xx (a revoked
+    or wrong URL) is not retried."""
+    for attempt in range(1, attempts + 1):
+        try:  # Request() too: a malformed URL's error text would print the token
+            req = urllib.request.Request(url, headers={"User-Agent": "villa-atlantic-sync/1.0"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return resp.read().decode("utf-8", "replace")
+        except Exception as err:  # reported per listing; never echo err: it can contain the token
+            code = getattr(err, "code", "")
+            short = " ".join(str(x) for x in (type(err).__name__, code) if x)
+            if attempt == attempts or (isinstance(code, int) and 400 <= code < 500 and code != 429):
+                return OSError(short)
+            print(f"{listing}: download attempt {attempt} failed ({short}), retrying")
+            time.sleep(wait)
+    raise AssertionError("unreachable")
 
 
 def main(argv: list[str]) -> int:
@@ -326,7 +338,7 @@ def main(argv: list[str]) -> int:
         # A missing or misspelled key would silently stop syncing that listing.
         print(f"CHANNEL_ICAL_URLS keys must be exactly {sorted(LISTINGS)}; got {sorted(urls)}")
         return 1
-    feeds = {name: _fetch(urls[name]) for name in LISTINGS}
+    feeds = {name: _fetch(name, urls[name]) for name in LISTINGS}
     site = {u: pathlib.Path(f"ical/{u}.ics") for u in CALENDARS}
     wiped = frozenset(
         u
