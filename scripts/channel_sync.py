@@ -17,8 +17,8 @@ Safety rules (tests in tests/test_channel_sync.py):
 
 - A download that fails on the network, with a 5xx or with a 429 is retried
   twice (_fetch). A feed that still fails to download, is not iCal, or
-  suddenly goes from >= 2 synced reservations to 0 is skipped: its existing events stay in Google and stay
-  blocked in every mirror. The script still finishes every healthy listing,
+  suddenly goes from >= 2 synced reservations to 0 is skipped: its existing
+  events stay in Google and stay blocked in every mirror. The script still finishes every healthy listing,
   then exits 1, so the run goes red and alert-router.yml opens one issue per
   outage (assigned to the owner = an email) and closes it on recovery.
 - Airbnb: only ``SUMMARY:Reserved`` events are reservations. "Airbnb (Not
