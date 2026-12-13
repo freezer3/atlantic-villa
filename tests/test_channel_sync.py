@@ -258,8 +258,8 @@ def test_checkout_day_keeps_event_and_does_not_count_for_wipe():
 
 
 def fake_urlopen(monkeypatch, outcomes):
-    """urlopen that raises/returns each outcome in turn; returns the list of calls."""
-    calls = []
+    """urlopen that raises/returns each outcome in turn; returns (calls, sleeps)."""
+    calls, sleeps = [], []
 
     def urlopen(req, timeout):
         calls.append(req.full_url)
@@ -269,8 +269,8 @@ def fake_urlopen(monkeypatch, outcomes):
         return io.BytesIO(out.encode())
 
     monkeypatch.setattr("channel_sync.urllib.request.urlopen", urlopen)
-    monkeypatch.setattr("channel_sync.time.sleep", lambda s: None)
-    return calls
+    monkeypatch.setattr("channel_sync.time.sleep", sleeps.append)
+    return calls, sleeps
 
 
 SECRET = "https://example.com/export.ics?t=SECRET"
@@ -281,9 +281,9 @@ def http_error(code):
 
 
 def test_fetch_retries_a_network_blip(monkeypatch, capsys):
-    calls = fake_urlopen(monkeypatch, [urllib.error.URLError("timed out"), feed()])
+    calls, sleeps = fake_urlopen(monkeypatch, [urllib.error.URLError("timed out"), feed()])
     assert _fetch("airbnb-cliffs", SECRET) == feed()
-    assert len(calls) == 2
+    assert len(calls) == 2 and sleeps == [10]
     out = capsys.readouterr().out
     assert "airbnb-cliffs: download attempt 1 failed (URLError)" in out
     assert "SECRET" not in out
@@ -291,7 +291,7 @@ def test_fetch_retries_a_network_blip(monkeypatch, capsys):
 
 @pytest.mark.parametrize("err", [urllib.error.URLError("down"), http_error(503), http_error(429)])
 def test_fetch_gives_up_after_the_last_attempt(monkeypatch, capsys, err):
-    calls = fake_urlopen(monkeypatch, [err] * 3)
+    calls, _ = fake_urlopen(monkeypatch, [err] * 3)
     res = _fetch("airbnb-cliffs", SECRET)
     assert isinstance(res, OSError) and "SECRET" not in str(res)
     assert len(calls) == 3
@@ -299,6 +299,6 @@ def test_fetch_gives_up_after_the_last_attempt(monkeypatch, capsys, err):
 
 
 def test_fetch_does_not_retry_a_client_error(monkeypatch):
-    calls = fake_urlopen(monkeypatch, [http_error(404)])
+    calls, _ = fake_urlopen(monkeypatch, [http_error(404)])
     assert str(_fetch("booking-gardens", SECRET)) == "HTTPError 404"
     assert len(calls) == 1
