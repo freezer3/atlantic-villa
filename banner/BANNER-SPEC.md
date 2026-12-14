@@ -7,22 +7,22 @@ Strona PDF: 3402 × 1134 pt = **1200,15 × 400,05 mm**, czyli skala 1:1 wobec wy
 
 ## Kolory (z content streamu PDF, nie z pipety)
 
-| rola | hex |
-|---|---|
+| rola                     | hex       |
+| ------------------------ | --------- |
 | ocean (tekst, ikona, QR) | `#0A4D68` |
-| coral (VILLA ATLANTIC) | `#E8664D` |
-| tło | `#FEFDFB` |
+| coral (VILLA ATLANTIC)   | `#E8664D` |
+| tło                      | `#FEFDFB` |
 
 ## Geometria elementów (mm od lewej/górnej krawędzi banera, bbox tuszu)
 
-| element | x | y | szer. | wys. |
-|---|---|---|---|---|
-| RENT ME | 174,6 – 477,5 | 42,2 – 131,8 | 303 | 90 |
-| VILLA ATLANTIC | 65,6 – 874,9 | 149,9 – 254,3 | 809 | 104 |
-| www.atlanticvilla.net | 68,6 – 714,9 | 269,3 – 344,9 | 646 | 76 |
-| ikona WhatsApp | 798,3 – 851,8 | 276,2 – 329,7 | 53,5 | 53,5 |
-| numer telefonu (cyfry) | 869,1 – 1146,4 | 289,9 – 314,5 | **277** | **25** |
-| QR (sam wzór, bez ramki) | — | — | 193 | 193 |
+| element                  | x              | y             | szer.   | wys.   |
+| ------------------------ | -------------- | ------------- | ------- | ------ |
+| RENT ME                  | 174,6 – 477,5  | 42,2 – 131,8  | 303     | 90     |
+| VILLA ATLANTIC           | 65,6 – 874,9   | 149,9 – 254,3 | 809     | 104    |
+| www.atlanticvilla.net    | 68,6 – 714,9   | 269,3 – 344,9 | 646     | 76     |
+| ikona WhatsApp           | 798,3 – 851,8  | 276,2 – 329,7 | 53,5    | 53,5   |
+| numer telefonu (cyfry)   | 869,1 – 1146,4 | 289,9 – 314,5 | **277** | **25** |
+| QR (sam wzór, bez ramki) | —              | —             | 193     | 193    |
 
 Numer zajmuje 23,1% szerokości banera. Weryfikacja niezależna od przeliczeń mm:
 stosunek pikseli w renderze całej strony daje te same 23,1%.
@@ -51,7 +51,8 @@ naklejka 1:1 na kartce A4, laminowana, naklejana na stary numer.
 
 Pliki: `~/Desktop/Villa Baner/naklejka-nowy-numer-A4-1do1.pdf`,
 poprawiony master `~/Desktop/Villa Baner/banner-120x40-nowy-numer.pdf`.
-Generator: `scripts/make_banner_patch.py` w tym repo.
+Generator: `scripts/make_banner_patch.py` w tym repo (wymaga PyMuPDF; inne katalogi:
+`--banner-dir`, `--fonts-dir`, podglądy PNG: `--preview-dir`).
 
 ## Uwaga o starych plikach
 
