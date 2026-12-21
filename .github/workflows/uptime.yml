@@ -165,19 +165,22 @@ jobs:
       - name: Tell a blip from an outage
         id: verdict
         if: steps.check.outcome == 'failure'
-        # A check that failed, then passed two minutes later with nothing
-        # repaired and nothing found wrong in the Pages config, was a blip on
-        # GitHub's side: a single 503 from the Pages CDN, gone before anyone
-        # could act. That happened on 2026-08-08, 2026-08-23 and 2026-12-20,
+        # A check that failed only with HTTP 5xx, then passed two minutes later
+        # with nothing repaired and nothing found wrong in the Pages config, was
+        # a blip on GitHub's side: a single 503 from the Pages CDN, gone before
+        # anyone could act. That happened on 2026-08-08, 2026-08-23 and 2026-12-20,
         # and each time filed an issue that said both "fixing it needs a human"
         # and "the site is answering correctly again". No issue for those, the
         # same reasoning as the router's runner-blip rule: mail on what needs
         # nobody trains you to ignore the mail. The run stays green with a
         # warning, because a red one would make alert-router.yml file the
-        # issue instead. A blip that is still there on the re-check is an
-        # outage and alerts as before.
+        # issue instead. Anything else alerts as before: a failure still there
+        # on the re-check, and any failed line that is not an HTTP 5xx (wrong
+        # page, not a calendar, TLS, DNS, 404), however briefly it lasted.
         run: |
-          if [ "${{ steps.recheck.outcome }}" = "success" ] && [ ! -s heal.txt ] && [ ! -s notes.txt ]; then
+          # At least one failed line, and every failed line an HTTP 5xx.
+          only_5xx() { awk '/✗/ { n++; if ($0 !~ /-> HTTP 5[0-9][0-9] /) other = 1 } END { exit !(n && !other) }' report.txt; }
+          if [ "${{ steps.recheck.outcome }}" = "success" ] && [ ! -s heal.txt ] && [ ! -s notes.txt ] && only_5xx; then
             echo "blip=true" >> "$GITHUB_OUTPUT"
             echo "::warning::Transient failure, healthy on the re-check 2 minutes later with nothing repaired. Not alerting: $(sed -n 2p report.txt)"
             { echo "### Transient failure, not alerted"; echo; echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
