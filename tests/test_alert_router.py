@@ -188,3 +188,28 @@ def test_alert_body_leaks_no_run_url_into_a_public_issue(router: str, leak: str)
 @pytest.mark.parametrize("channel", ["DISCORD", "webhook", "curl"])
 def test_notifications_are_email_only(router: str, channel: str):
     assert channel not in router
+
+
+def test_uptime_blip_is_only_a_failure_that_cleared_with_nothing_repaired(uptime: str):
+    # A blip skips the issue, so the bar has to be all three: the re-check
+    # passed, nothing was repaired, nothing was found wrong in the Pages config.
+    # Drop one and a real outage, or a repair someone must know about, goes
+    # unreported.
+    assert (
+        'if [ "${{ steps.recheck.outcome }}" = "success" ] '
+        "&& [ ! -s heal.txt ] && [ ! -s notes.txt ]; then"
+    ) in uptime
+
+
+@pytest.mark.parametrize(
+    "step",
+    ["Open an alert issue", "Fail the run so the outage stays in the Actions history"],
+)
+def test_uptime_blip_neither_alerts_nor_fails_the_run(uptime: str, step: str):
+    # Failing the run on a blip would make alert-router.yml file the issue
+    # that uptime.yml just decided not to.
+    gate = re.search(rf"- name: {re.escape(step)}\n(?:\s+id: \w+\n)?\s+if: (.+)", uptime)
+    assert gate, f"{step!r} lost its if:"
+    assert (
+        gate.group(1) == "steps.check.outcome == 'failure' && steps.verdict.outputs.blip != 'true'"
+    )
