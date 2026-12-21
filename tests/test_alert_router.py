@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+import subprocess
 
 import pytest
 
@@ -188,3 +189,73 @@ def test_alert_body_leaks_no_run_url_into_a_public_issue(router: str, leak: str)
 @pytest.mark.parametrize("channel", ["DISCORD", "webhook", "curl"])
 def test_notifications_are_email_only(router: str, channel: str):
     assert channel not in router
+
+
+def test_uptime_blip_is_only_a_failure_that_cleared_with_nothing_repaired(uptime: str):
+    # A blip skips the issue, so the bar has to be all four: the re-check
+    # passed, nothing was repaired, nothing was found wrong in the Pages config,
+    # and every failure was an HTTP 5xx. Drop one and a real outage, or a repair
+    # someone must know about, goes unreported.
+    assert (
+        'if [ "${{ steps.recheck.outcome }}" = "success" ] '
+        "&& [ ! -s heal.txt ] && [ ! -s notes.txt ] && only_5xx; then"
+    ) in uptime
+
+
+@pytest.mark.parametrize(
+    ("failed_lines", "blip"),
+    [
+        # 2026-12-20 (#41) and 2026-08-08 (#18).
+        (["https://atlanticvilla.net/ -> HTTP 503 ()"], True),
+        (
+            [
+                "https://atlanticvilla.net/ical/gardens.ics -> HTTP 503 "
+                "(calendar would render empty)"
+            ],
+            True,
+        ),
+        (
+            ["https://atlanticvilla.net/ -> HTTP 200 but the page is not ours; missing: canonical"],
+            False,
+        ),
+        (
+            ["https://atlanticvilla.net/ical/cliffs.ics -> HTTP 404 (calendar would render empty)"],
+            False,
+        ),
+        (["https://atlanticvilla.net/ -> HTTP 0 (URLError: <urlopen error [Errno -2]>)"], False),
+        (["atlanticvilla.net -> TLS handshake failed: SSLCertVerificationError: x"], False),
+        (
+            [
+                "https://atlanticvilla.net/ -> HTTP 503 ()",
+                "https://www.atlanticvilla.net/ -> HTTP 404 ()",
+            ],
+            False,
+        ),
+        ([], False),
+    ],
+)
+def test_uptime_blip_is_only_ever_an_http_5xx(uptime: str, tmp_path, failed_lines, blip):
+    # Runs the workflow's own predicate on report.txt as check_site.py writes it.
+    # A parked domain or a bad certificate that clears in two minutes is still
+    # something someone has to hear about; only a GitHub 5xx is a known blip.
+    predicate = re.search(r"only_5xx\(\) \{ (awk .+); \}$", uptime, flags=re.MULTILINE)
+    assert predicate, "uptime.yml lost its only_5xx predicate"
+    header = f"DOWN — {len(failed_lines)} check(s) failed for atlanticvilla.net:\n"
+    report = header + "".join(f"  ✗ {line}\n" for line in failed_lines)
+    (tmp_path / "report.txt").write_text(report, encoding="utf-8")
+    result = subprocess.run(["bash", "-c", predicate.group(1)], cwd=tmp_path, check=False)
+    assert (result.returncode == 0) is blip
+
+
+@pytest.mark.parametrize(
+    "step",
+    ["Open an alert issue", "Fail the run so the outage stays in the Actions history"],
+)
+def test_uptime_blip_neither_alerts_nor_fails_the_run(uptime: str, step: str):
+    # Failing the run on a blip would make alert-router.yml file the issue
+    # that uptime.yml just decided not to.
+    gate = re.search(rf"- name: {re.escape(step)}\n(?:\s+id: \w+\n)?\s+if: (.+)", uptime)
+    assert gate, f"{step!r} lost its if:"
+    assert (
+        gate.group(1) == "steps.check.outcome == 'failure' && steps.verdict.outputs.blip != 'true'"
+    )

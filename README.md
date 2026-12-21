@@ -171,6 +171,8 @@ Zaplanowany co 15 minut (cron GitHuba w praktyce co 2-10 h) pobiera **żywą** s
 
 Jeśli przyczyną jest konfiguracja Pages w repo (wyłączone Pages, skasowana domena, zmieniona gałąź) — canary **sam ją przywraca** i strona wraca bez udziału człowieka. Run i tak kończy się na czerwono, żeby awaria została w historii Actions.
 
+Chwilowy błąd HTTP 5xx (np. pojedynczy 503 z CDN GitHub Pages), który po 2 minutach sam zniknął, a canary niczego nie musiał naprawiać ani nic nie znalazł w konfiguracji Pages, nie otwiera issue: run kończy się na zielono z ostrzeżeniem i raportem w podsumowaniu. Tak było 2026-08-08, 2026-08-23 i 2026-12-20 i za każdym razem nie było nic do zrobienia. Alarmuje jak dotąd każdy błąd, który trwa także przy ponownym sprawdzeniu, i każdy inny niż 5xx (cudza strona, zły plik kalendarza, TLS, DNS, 404), nawet krótki.
+
 **Alert = issue na GitHubie** z etykietą `uptime` (GitHub wysyła o nim maila). Krok mailowy wysyła się tylko, gdy repo ma `ALERT_EMAIL`, `MAIL_USERNAME` i `MAIL_PASSWORD`; dziś ich nie ma. Stan awarii trzyma issue: jedno otwarte issue na całą awarię, kolejne przebiegi nie duplikują ani issue, ani maila, a gdy canary zobaczy zdrową stronę, sam dopisuje komentarz i zamyka issue.
 
 Powód: 2026-08-02 ktoś wyłączył Pages w ustawieniach repo. DNS, TLS, sanitizer i godzinna synchronizacja kalendarzy działały dalej na zielono, a strona przez ten czas zwracała 404 GitHuba — bo nic nigdy nie pobierało żywej strony.
