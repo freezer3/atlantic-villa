@@ -212,7 +212,7 @@ def test_photos_of_the_first_visit_stay_on_the_device(used_page):
 @pytest.mark.parametrize("used_page", ["/"], indirect=True)
 @pytest.mark.parametrize(
     ("sign", "limit_ms"),
-    [("none", 9000), ("online", 3000), ("visibilitychange", 3000), ("another photo", 6000)],
+    [("none", 6000), ("online", 3000), ("visibilitychange", 3000), ("another photo", 6000)],
 )
 def test_a_photo_lost_with_the_connection_comes_back(used_page, sign, limit_ms):
     """By the clock when the phone gives no sign, else at once."""
