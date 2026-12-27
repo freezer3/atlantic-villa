@@ -192,7 +192,8 @@ atlantic-villa/
 │   │   ├── upstairs/       ← zdjęcia Cliffs: Bedroom1-3, Kitchen, Living, Taras1-7, etc.
 │   │   └── downstairs/     ← zdjęcia Gardens
 │   ├── location/           ← mapa lokalizacji
-│   └── surroundings/       ← plaża, miasto, góry, korty tenisowe
+│   ├── surroundings/       ← plaża, miasto, góry, korty tenisowe
+│   └── tiles/              ← lekkie kopie WebP do kafelków (`srcset`); po kliknięciu otwiera się oryginał
 └── videos/
     └── hero.mp4            ← wideo hero (15s, 1.7 MB)
 ```

@@ -12,6 +12,7 @@ from __future__ import annotations
 import pathlib
 import re
 from collections import Counter
+from urllib.parse import unquote
 
 import pytest
 from bs4 import BeautifulSoup
@@ -194,6 +195,21 @@ def test_local_image_srcs_exist_on_disk(soup: BeautifulSoup):
         if not path.exists():
             missing.append(src)
     assert not missing, f"<img src> references missing files: {missing}"
+
+
+def test_srcset_files_exist_with_the_stated_width(soup: BeautifulSoup):
+    """A wrong width makes the browser pick the wrong file, a missing file leaves a hole on the page."""
+    srcsets = [img["srcset"] for img in soup.select("img[srcset]")]
+    candidates = [candidate.split() for srcset in srcsets for candidate in srcset.split(",")]
+    assert candidates
+    wrong = []
+    for src, width in candidates:
+        data = (REPO_ROOT / unquote(src)).read_bytes()
+        if src.endswith(".webp"):
+            assert data[12:16] == b"VP8 ", src
+            if width != f"{int.from_bytes(data[26:28], 'little') & 0x3FFF}w":
+                wrong.append(src)
+    assert not wrong, f"srcset width differs from the file: {wrong}"
 
 
 def test_local_video_and_poster_exist_on_disk(soup: BeautifulSoup):
