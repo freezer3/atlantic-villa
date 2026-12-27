@@ -100,9 +100,11 @@ def check_site_calendar(url: str, fetcher=fetch) -> list[str]:
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         return [f"{url} -> could not run the calendar of the page on it: {type(e).__name__}"]
-    if run.returncode:
-        reason = (run.stdout or run.stderr).strip()[:200]
+    if run.returncode == 3:
+        reason = run.stdout.strip()[:200]
         return [f"{url} -> guests see every day as unknown, the calendar cannot read it: {reason}"]
+    if run.returncode:
+        return [f"{url} -> could not run the calendar of the page on it: exit {run.returncode}"]
     return []
 
 

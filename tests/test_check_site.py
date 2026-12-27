@@ -112,6 +112,22 @@ def test_run_checks_reports_every_failure_not_just_the_first():
     assert len(failures) == 11
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node runs the calendar of the page")
+def test_run_checks_reads_the_site_feeds_with_the_calendar():
+    odd = REAL_ICS.replace(
+        "END:VCALENDAR",
+        "BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20260501\r\nRRULE:FREQ=WEEKLY;BYDAY=FR,SA\r\n"
+        "END:VEVENT\r\nEND:VCALENDAR",
+    )
+
+    def fetch(url, timeout=None):
+        if url.endswith("/ical/gardens.ics"):
+            return 200, odd
+        return 200, REAL_ICS if url.endswith(".ics") else REAL_PAGE
+
+    assert ["gardens" in f for f in run_checks("x", fetch, lambda host: 90)] == [True]
+
+
 def test_run_checks_passes_on_a_fully_healthy_site():
     healthy = _fetcher(
         {
