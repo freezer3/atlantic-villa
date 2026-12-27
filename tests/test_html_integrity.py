@@ -198,7 +198,7 @@ def test_local_image_srcs_exist_on_disk(soup: BeautifulSoup):
 
 
 def test_srcset_files_exist_with_the_stated_width(soup: BeautifulSoup):
-    """A wrong width makes the browser pick the wrong file, a missing file leaves a hole on the page."""
+    """A wrong width makes the browser pick the wrong file, a missing file leaves a hole."""
     srcsets = [img["srcset"] for img in soup.select("img[srcset]")]
     candidates = [candidate.split() for srcset in srcsets for candidate in srcset.split(",")]
     assert candidates
