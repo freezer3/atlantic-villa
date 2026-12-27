@@ -3590,13 +3590,32 @@
       (function () {
         const vid = document.querySelector('.hero-video');
         if (!vid) return;
+        let offScreen = false;
         const tryPlay = () => {
+          if (offScreen) return;
           const p = vid.play();
           if (p && p.catch) p.catch(() => {});
         };
         vid.addEventListener('loadedmetadata', tryPlay);
         vid.addEventListener('canplay', tryPlay);
         tryPlay();
+
+        // Don't decode what nobody sees. data-auto-paused marks the pause as ours:
+        // analytics skips it, and only such a pause is resumed (not a visitor's).
+        if (!('IntersectionObserver' in window)) return;
+        vid.addEventListener('play', () => delete vid.dataset.autoPaused);
+        new IntersectionObserver(
+          (entries) => {
+            offScreen = !entries[entries.length - 1].isIntersecting;
+            if (offScreen && !vid.paused) {
+              vid.dataset.autoPaused = 'true';
+              vid.pause();
+            } else if (!offScreen && vid.dataset.autoPaused) {
+              tryPlay();
+            }
+          },
+          { rootMargin: '200px 0px' } // playing again before it scrolls into view
+        ).observe(vid);
       })();
 
       // ─── APARTMENT TABS ────────────────────────────────
@@ -4456,6 +4475,7 @@
             v('video_play');
           });
           vid.addEventListener('pause', function () {
+            if (vid.dataset.autoPaused) return; // paused off screen by us
             track('video_pause', {
               video_title: 'hero',
               video_current_time: Math.round(vid.currentTime || 0),
