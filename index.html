@@ -4453,6 +4453,28 @@
         }
       })();
 
+      // ─── PHOTOS STAY ON THE DEVICE (sw.js) ─────────────
+      if ('serviceWorker' in navigator)
+        window.addEventListener('load', () => {
+          // First visit: photos the worker did not see pass through it now, from the browser's
+          // own cache only, so nothing is downloaded twice.
+          const save = ({ name, workerStart, initiatorType }) => {
+            if (workerStart || initiatorType === 'fetch') return;
+            if (new URL(name).pathname.startsWith('/images/'))
+              fetch(name, { cache: 'only-if-cached', mode: 'same-origin' }).catch(() => {});
+          };
+          navigator.serviceWorker.addEventListener(
+            'controllerchange',
+            () =>
+              new PerformanceObserver((list) => list.getEntries().forEach(save)).observe({
+                type: 'resource',
+                buffered: true,
+              }),
+            { once: true }
+          );
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+
       // ─── LIGHTBOX ──────────────────────────────────────
       (function () {
         const lb = document.getElementById('lightbox');
