@@ -2,8 +2,8 @@
 """Liveness canary for the published site.
 
 Fetches the LIVE site and asserts it is actually serving the villa page — not
-merely returning some HTTP 200. Run by .github/workflows/uptime.yml every 15
-minutes; exits non-zero with one line per failure.
+merely returning some HTTP 200. Run by .github/workflows/uptime.yml about every
+15 minutes; exits non-zero with one line per failure.
 
 Why more than a status-code check: on 2026-08-02 the GitHub Pages site was
 disabled in repo settings. Every workflow stayed green for as long as it took

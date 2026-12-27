@@ -101,7 +101,7 @@ cd trigger && npx wrangler deploy && npx wrangler secret put GITHUB_TOKEN
 
 Sekret to fine-grained PAT `villa-atlantic-sync-trigger` (tylko to repo, Actions: Read and write,
 kopia w `~/.config/villa-atlantic/github-trigger-token`). Gdy PAT przestanie działać (cofnięty),
-Worker loguje błąd tylko w Cloudflare, bez alertu, a synchronizacja po cichu spada do crona GitHuba.
+Worker loguje błąd tylko w Cloudflare, bez alertu, a synchronizacja, a z nią canary (niżej), po cichu spada do crona GitHuba.
 Dlatego co jakiś czas sprawdź w Actions, że runy `workflow_dispatch` idą co 15 minut.
 
 Ręczna próba bez zapisu (z katalogu głównego repo):
@@ -167,7 +167,7 @@ Konfiguracja, gdyby trzeba było ją kiedyś odtworzyć:
 
 ### Monitoring: canary (`.github/workflows/uptime.yml`)
 
-Zaplanowany co 15 minut (cron GitHuba w praktyce co 2-10 h) pobiera **żywą** stronę i sprawdza, że naprawdę serwuje willę: HTTP 200 + treść naszej strony (nie parkingu domeny ani 404 GitHuba), oba kanały `ical/*.ics` i 4 importowane pliki `ical/mirror/*.ics` jako prawidłowy `BEGIN:VCALENDAR`, oraz certyfikat TLS ważny jeszcze ponad 14 dni.
+Po każdym przebiegu synchronizacji kalendarzy, czyli co około 15 minut (cron GitHuba to tylko zapas, mediana co 7 h), pobiera **żywą** stronę i sprawdza, że naprawdę serwuje willę: HTTP 200 + treść naszej strony (nie parkingu domeny ani 404 GitHuba), oba kanały `ical/*.ics` i 4 importowane pliki `ical/mirror/*.ics` jako prawidłowy `BEGIN:VCALENDAR`, oraz certyfikat TLS ważny jeszcze ponad 14 dni.
 
 Jeśli przyczyną jest konfiguracja Pages w repo (wyłączone Pages, skasowana domena, zmieniona gałąź) — canary **sam ją przywraca** i strona wraca bez udziału człowieka. Run i tak kończy się na czerwono, żeby awaria została w historii Actions.
 

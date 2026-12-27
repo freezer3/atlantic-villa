@@ -157,6 +157,14 @@ def test_router_closes_the_alert_on_the_next_green_run(router: str):
     assert 'gh issue close "$open_num"' in router
 
 
+def test_uptime_is_clocked_by_the_sync_workflows_current_name(uptime: str):
+    # GitHub ignores a workflow_run name that matches nothing, so renaming the
+    # sync would silently drop the canary back to its cron (median 7 h apart).
+    sync = (WORKFLOWS / "sync-ical.yml").read_text(encoding="utf-8")
+    name = re.search(r"^name: (.+)$", sync, flags=re.MULTILINE).group(1)
+    assert f"  workflow_run:\n    workflows: [{name}]" in uptime
+
+
 # ---------------------------------------------------------------------------
 # The alert channel itself.
 # ---------------------------------------------------------------------------
