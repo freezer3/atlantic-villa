@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import http.client
 import json
 import os
 import pathlib
@@ -295,6 +296,19 @@ def _list_events(session, cal_id: str, today: dt.date) -> list[dict]:
             return items
 
 
+def _read(resp, seconds: float = 30) -> bytes:
+    """The whole body. urlopen's timeout only bounds one wait for data, so a server
+    that sends a byte now and then would keep a plain read() going for hours."""
+    body, deadline = b"", time.monotonic() + seconds
+    while chunk := resp.read1(65536):
+        body += chunk
+        if time.monotonic() > deadline:
+            raise TimeoutError
+    if resp.length:  # read() raises this itself, read1() just stops
+        raise http.client.IncompleteRead(body, resp.length)
+    return body
+
+
 def _fetch(listing: str, url: str, attempts: int = 3, wait: float = 10) -> str | Exception:
     """Export text, or the last error. A dropped connection or a timeout is retried, so
     one network blip does not fail the run (URLError on a single listing, 11-12.2026);
@@ -304,7 +318,7 @@ def _fetch(listing: str, url: str, attempts: int = 3, wait: float = 10) -> str |
         try:  # Request() too: a malformed URL's error text would print the token
             req = urllib.request.Request(url, headers={"User-Agent": "villa-atlantic-sync/1.0"})
             with urllib.request.urlopen(req, timeout=30) as resp:
-                return resp.read().decode("utf-8", "replace")
+                return _read(resp).decode("utf-8", "replace")
         except Exception as err:  # reported per listing; never echo err: it can contain the token
             code = getattr(err, "code", "")
             short = " ".join(str(x) for x in (type(err).__name__, code) if x)

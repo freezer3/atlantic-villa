@@ -1,13 +1,20 @@
-"""Tests for scripts/channel_sync.py (pure core only, no network)."""
+"""Tests for scripts/channel_sync.py (no network beyond this machine)."""
 
+import contextlib
 import datetime as dt
 import io
+import socket
+import threading
+import time
 import urllib.error
+import urllib.request
+from http.client import IncompleteRead
 
 import pytest
 from channel_sync import (
     TAG,
     _fetch,
+    _read,
     gcal_range,
     ical_range,
     looks_wiped,
@@ -257,6 +264,10 @@ def test_checkout_day_keeps_event_and_does_not_count_for_wipe():
     assert deletes == [("cliffs", "cancelled")] and status == {"airbnb-cliffs": "ok"}
 
 
+class Response(io.BytesIO):
+    length = 0  # bytes still missing at the end, as on HTTPResponse
+
+
 def fake_urlopen(monkeypatch, outcomes):
     """urlopen that raises/returns each outcome in turn; returns (calls, sleeps)."""
     calls, sleeps = [], []
@@ -266,7 +277,7 @@ def fake_urlopen(monkeypatch, outcomes):
         out = outcomes[len(calls) - 1]
         if isinstance(out, Exception):
             raise out
-        return io.BytesIO(out.encode())
+        return Response(out.encode())
 
     monkeypatch.setattr("channel_sync.urllib.request.urlopen", urlopen)
     monkeypatch.setattr("channel_sync.time.sleep", sleeps.append)
@@ -296,6 +307,26 @@ def test_fetch_gives_up_after_the_last_attempt(monkeypatch, capsys, err):
     assert isinstance(res, OSError) and "SECRET" not in str(res)
     assert len(calls) == 3
     assert "SECRET" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("end,error", [("drips", TimeoutError), ("cut", IncompleteRead)])
+def test_a_download_without_end_or_cut_short_is_an_error(end, error):
+    """A server that sends a byte now and then must not hold the sync for hours."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+
+        def serve():
+            conn, _ = server.accept()
+            with conn, contextlib.suppress(OSError):
+                conn.recv(4096)
+                conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nBEGIN")
+                while end == "drips":
+                    conn.sendall(b"x")
+                    time.sleep(0.05)
+
+        threading.Thread(target=serve, daemon=True).start()
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.getsockname()[1]}", timeout=5) as r:
+            with pytest.raises(error):
+                _read(r, seconds=0.3)
 
 
 def test_fetch_does_not_retry_a_client_error(monkeypatch):
