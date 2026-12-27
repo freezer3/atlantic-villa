@@ -14,7 +14,8 @@
           document.documentElement.getAttribute('data-page-lang') ||
           new URLSearchParams(location.search).get('lang');
         try {
-          stored = stored || localStorage.getItem('villa-atlantic-lang');
+          if (SUPPORTED.indexOf(stored) === -1)
+            stored = localStorage.getItem('villa-atlantic-lang');
         } catch (e) {}
         var lang;
         if (stored && SUPPORTED.indexOf(stored) !== -1) {
@@ -2910,7 +2911,10 @@
       function rememberLang(l) {
         try {
           localStorage.setItem('villa-atlantic-lang', l);
-        } catch (e) {}
+          return true;
+        } catch (e) {
+          return false;
+        }
       }
       function setLang(l) {
         const m = I18N_META[l] || I18N_META[DEFAULT_LANG];
@@ -2951,24 +2955,13 @@
           refreshCalendarCells();
         }
       }
-      // Bootstrap: pick stored/browser lang, apply it, wire the switch buttons.
+      // Bootstrap: apply the language the <head> script picked, wire the switch links.
       (function () {
         const address = new URL(location.href);
-        const chosen = address.searchParams.get('lang');
-        let stored = PAGE_LANG || chosen;
-        try {
-          stored = stored || localStorage.getItem('villa-atlantic-lang');
-        } catch (e) {}
-        let lang;
-        if (stored && SUPPORTED.includes(stored)) {
-          lang = stored;
-        } else {
-          const browser = (navigator.language || '').slice(0, 2).toLowerCase();
-          lang = SUPPORTED.includes(browser) ? browser : DEFAULT_LANG;
-        }
+        const lang = document.documentElement.lang;
         setLang(lang);
-        if (chosen) {
-          rememberLang(lang);
+        // Without storage the address stays the only place that knows the choice.
+        if (!PAGE_LANG && address.searchParams.get('lang') === lang && rememberLang(lang)) {
           address.searchParams.delete('lang');
           history.replaceState(null, '', address);
         }
@@ -2976,7 +2969,7 @@
           link.addEventListener('click', (event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey) return; // a new tab or window
             rememberLang(link.dataset.setLang);
-            if (PAGE_LANG) return; // the other language is another page
+            if (PAGE_LANG && PAGE_LANG !== link.dataset.setLang) return; // another page
             event.preventDefault();
             setLang(link.dataset.setLang);
           });
