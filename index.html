@@ -3969,7 +3969,41 @@
         function resetZoom() {
           lbImg.classList.remove('zoomed');
         }
-        // The tile's copy is already loaded: show it at once, swap in the original when it arrives.
+        // The tile's WebP copies fill most screens. A bigger file (in the end the original)
+        // is fetched only for a photo shown at over 1.25x the copy's pixels, or zoomed.
+        let shownWidth = 0; // pixel width of the file lbImg was last given
+        function sources(tile) {
+          const copies = (tile.getAttribute('srcset') || '')
+            .split(',')
+            .filter(Boolean)
+            .map((candidate) => {
+              const [url, w] = candidate.trim().split(/\s+/);
+              return { url, width: parseInt(w, 10) };
+            });
+          return [...copies, { url: tile.getAttribute('src'), width: Infinity }];
+        }
+        // The smallest file with enough pixels for the size the photo has on screen now.
+        function enough(tile) {
+          const onScreen = lbImg.clientWidth * window.devicePixelRatio;
+          const need = lbImg.classList.contains('zoomed')
+            ? Infinity
+            : 0.8 * Math.min(onScreen, tile.getAttribute('width') || Infinity);
+          return sources(tile).find((source) => source.width >= need);
+        }
+        function sharpen() {
+          const tile = currentTiles[currentIndex];
+          const better = enough(tile);
+          if (better.width <= shownWidth) return;
+          const loader = new Image();
+          loader.onload = () => {
+            // Arriving late, it must not replace another photo or an even bigger file.
+            if (currentTiles[currentIndex] !== tile || better.width <= shownWidth) return;
+            shownWidth = better.width;
+            lbImg.src = better.url;
+          };
+          loader.src = better.url;
+        }
+        // Show the copy the tile has already loaded (else the right one) at once, then sharpen.
         function show() {
           const tile = currentTiles[currentIndex];
           resetZoom();
@@ -3977,19 +4011,21 @@
           const width = tile.getAttribute('width');
           const ratio = width / tile.getAttribute('height');
           lbImg.style.width = width ? `min(100%, ${width}px, ${88 * ratio}vh)` : '';
-          lbImg.src = tile.currentSrc || tile.src;
-          const original = new Image();
-          original.onload = () => {
-            if (currentTiles[currentIndex] === tile) lbImg.src = tile.src;
-          };
-          original.src = tile.src;
+          const all = sources(tile);
+          let first =
+            all.find((s) => new URL(s.url, location.href).href === tile.currentSrc) || enough(tile);
+          // Nothing loaded and no copy is big enough: the biggest copy until the original is in.
+          if (first.width === Infinity && all.length > 1) first = all[all.length - 2];
+          shownWidth = first.width;
+          lbImg.src = first.url;
+          sharpen();
         }
         function open(tiles, index, galleryName) {
           currentTiles = tiles;
           currentIndex = index;
           currentGallery = galleryName || '';
+          lb.classList.add('open'); // first: show() measures the photo's box
           show();
-          lb.classList.add('open');
           document.body.style.overflow = 'hidden';
         }
         function close() {
@@ -4018,6 +4054,7 @@
         }
         function toggleZoom() {
           const zoomed = lbImg.classList.toggle('zoomed');
+          sharpen();
           trackAnalytics('gallery_zoom', {
             zoom_state: zoomed ? 'in' : 'out',
             gallery: currentGallery,
@@ -4057,6 +4094,10 @@
         }
         document.addEventListener('fullscreenchange', onFullscreenChange);
         document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+        // Rotation, fullscreen or a bigger window can make the photo larger.
+        window.addEventListener('resize', () => {
+          if (lb.classList.contains('open')) sharpen();
+        });
         lb.addEventListener('click', (e) => {
           if (e.target === lb) {
             close();
