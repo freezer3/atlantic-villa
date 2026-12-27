@@ -43,7 +43,7 @@ const usePage = async () => {
   await new Promise((done) => addEventListener('load', done));
   await pause(300);
   document.getElementById('calendar-section').scrollIntoView({ behavior: 'instant' });
-  await appears('#calendar .fc-next-button');
+  await appears('#calendar .cal-status[hidden]');
   document.querySelector('#calendar .fc-next-button').click();
   const views = { 'no tab clicked': await readCalendar('whole') };
   for (const view of ['cliffs', 'gardens', 'whole']) views[view] = await lookAt(view);
