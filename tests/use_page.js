@@ -90,6 +90,45 @@ const followLinks = async () => {
   return seen;
 };
 
+const connection = (state) => fetch('/connection/' + state, { cache: 'no-store' });
+
+// Each way a photo lost with the connection is asked for again: ms until it is back.
+const lostPhoto = async () => {
+  const photo = document.querySelector('.remote-work-media img');
+  photo.scrollIntoView({ behavior: 'instant' });
+  await pause(2500); // the one look the page takes at its start is over
+  let failures;
+  photo.addEventListener('error', () => failures++);
+  const until = async (done) => {
+    for (let tries = 0; tries < 200 && !done(); tries++) await pause(50);
+    return done();
+  };
+  const back = {};
+  const signs = {
+    none: () => {},
+    online: () => window.dispatchEvent(new Event('online')),
+    visibilitychange: () => document.dispatchEvent(new Event('visibilitychange')),
+    'another photo': () => {
+      const other = photo.cloneNode();
+      other.src = 'images/speedtest.jpg?other';
+      photo.before(other);
+    },
+  };
+  for (const sign in signs) {
+    failures = 0;
+    await connection('lost');
+    photo.src = `images/speedtest.jpg?${sign}`;
+    // The next try by the clock is then 4 s away, or 8 s: another photo answers after 2 s.
+    const enough = sign === 'another photo' ? 2 : 1;
+    if (!(await until(() => failures > enough))) throw new Error('the photo was not lost: ' + sign);
+    await connection('back');
+    const start = performance.now();
+    signs[sign]();
+    back[sign] = (await until(() => photo.naturalWidth)) ? performance.now() - start : null;
+  }
+  return back;
+};
+
 const usePage = async () => {
   await new Promise((done) => addEventListener('load', done));
   await pause(300);
@@ -102,13 +141,15 @@ const usePage = async () => {
   document.querySelector('.inquiry-form').dispatchEvent(new Event('submit', { cancelable: true }));
   const photos = await photosOnDevice();
   const formNext = document.getElementById('form-next').value;
-  return { links, views, photos, page: location.href, formNext };
+  // The same code runs on every page: once is enough for what takes this long.
+  const lost = location.pathname === '/preview/' ? await lostPhoto() : {};
+  return { links, views, photos, lostPhoto: lost, page: location.href, formNext };
 };
 
 usePage()
   .catch((error) => {
     pageErrors.push(String(error));
-    return { links: {}, views: {}, photos: {}, page: location.href, formNext: '' };
+    return { links: {}, views: {}, photos: {}, lostPhoto: {}, page: location.href, formNext: '' };
   })
   .then((seen) =>
     fetch('/report', { method: 'POST', body: JSON.stringify({ ...seen, errors: pageErrors }) })

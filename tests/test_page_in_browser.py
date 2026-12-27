@@ -14,6 +14,7 @@ import os
 import pathlib
 import queue
 import shutil
+import socket
 import subprocess
 import threading
 
@@ -49,8 +50,9 @@ def _feed(apartment: str) -> str:
 
 
 class _Site(http.server.SimpleHTTPRequestHandler):
-    def __init__(self, *args, report: queue.Queue, **kwargs):
+    def __init__(self, *args, report: queue.Queue, connection_lost: threading.Event, **kwargs):
         self.report = report
+        self.connection_lost = connection_lost
         super().__init__(*args, directory=str(REPO_ROOT), **kwargs)
 
     def do_GET(self):
@@ -58,6 +60,12 @@ class _Site(http.server.SimpleHTTPRequestHandler):
         if path == "/sw.js":
             worker = (REPO_ROOT / "sw.js").read_text(encoding="utf-8")
             return self._answer("text/javascript", worker.replace(PHOTOS, f"/preview{PHOTOS}"))
+        if path.startswith("/connection/"):
+            change = (
+                self.connection_lost.set if path.endswith("lost") else self.connection_lost.clear
+            )
+            change()
+            return self._answer("text/plain", "")
         if not path.startswith("/preview/"):
             return self.send_error(404)
         path = path.removeprefix("/preview")
@@ -72,8 +80,14 @@ class _Site(http.server.SimpleHTTPRequestHandler):
         for apartment in STAYS:
             if path == f"/ical/{apartment}.ics":
                 return self._answer("text/calendar", _feed(apartment))
+        if path.startswith(PHOTOS) and self.connection_lost.is_set():
+            return self._hang_up()
         self.path = path
         return super().do_GET()
+
+    def _hang_up(self):
+        self.close_connection = True
+        self.connection.shutdown(socket.SHUT_RDWR)
 
     def do_POST(self):
         self.report.put(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
@@ -103,7 +117,7 @@ def used_page(request, tmp_path_factory) -> dict:
         pytest.skip("needs Google Chrome")
     report: queue.Queue = queue.Queue()
     server = http.server.ThreadingHTTPServer(
-        ("127.0.0.1", 0), functools.partial(_Site, report=report)
+        ("127.0.0.1", 0), functools.partial(_Site, report=report, connection_lost=threading.Event())
     )
     threading.Thread(target=server.serve_forever, daemon=True).start()
     chrome = subprocess.Popen(
@@ -193,3 +207,14 @@ def test_photos_of_the_first_visit_stay_on_the_device(used_page):
     """Also those that loaded before sw.js took over."""
     assert used_page["photos"]["loaded"] > 0
     assert used_page["photos"]["notSaved"] == []
+
+
+@pytest.mark.parametrize("used_page", ["/"], indirect=True)
+@pytest.mark.parametrize(
+    ("sign", "limit_ms"),
+    [("none", 6000), ("online", 3000), ("visibilitychange", 3000), ("another photo", 6000)],
+)
+def test_a_photo_lost_with_the_connection_comes_back(used_page, sign, limit_ms):
+    """By the clock when the phone gives no sign, else at once."""
+    assert used_page["lostPhoto"][sign] is not None
+    assert used_page["lostPhoto"][sign] < limit_ms
