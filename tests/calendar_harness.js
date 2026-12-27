@@ -54,12 +54,13 @@ function open(serve, { now = [2026, 3, 20, 12], hash = '' } = {}) {
   };
   let timers = [];
   let scrollTo;
+  let idle;
   const requests = [];
   const tracked = [];
   const window = {
     ...element(),
     location: { hash },
-    requestIdleCallback: (run) => run(),
+    requestIdleCallback: (run) => (idle = run),
     IntersectionObserver: class {
       constructor(run) {
         scrollTo = (isIntersecting) => run([{ isIntersecting }]);
@@ -112,6 +113,7 @@ function open(serve, { now = [2026, 3, 20, 12], hash = '' } = {}) {
     cells,
     part,
     scrollTo: (near) => scrollTo(near),
+    idle: () => idle(),
     tab: (view) => tabs.find((t) => t.dataset.calView === view).click(),
     title: () => part('.cal-title').textContent,
     day: (date) => {
@@ -160,7 +162,7 @@ const tests = {
     const page = open((url) =>
       url.includes('cliffs') ? APRIL : calendar(stay('20260423', '20260425'))
     );
-    page.window.listeners.load();
+    page.idle();
     await settle();
     assert.equal(page.status(), '');
     assert.deepEqual(
@@ -209,7 +211,7 @@ const tests = {
 
   async 'feeds are read once, when idle or when the calendar is near'() {
     for (const start of [
-      (page) => page.window.listeners.load(),
+      (page) => page.idle(),
       (page) => page.scrollTo(true),
       () => {},
     ]) {
@@ -262,7 +264,7 @@ const tests = {
     for (const [name, act] of Object.entries(recover)) {
       let up = false;
       const page = open((url, { cache }) => {
-        if (up) assert.equal(cache, 'no-cache');
+        if (up) assert.equal(cache, 'no-store');
         return up || url.includes('gardens') ? APRIL : 500;
       });
       page.scrollTo(true);

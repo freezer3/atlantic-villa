@@ -249,6 +249,13 @@ def test_ical_constants_not_default_placeholders(html_text: str):
         )
 
 
+def test_preloaded_feeds_are_the_ones_the_calendar_reads(soup: BeautifulSoup, html_text: str):
+    """A preload the script's fetch() does not match is downloaded twice."""
+    preloads = soup.head.select('link[rel="preload"][as="fetch"][crossorigin]')
+    urls = {url for _, url in _ICAL_CONST_RE.findall(html_text)}
+    assert {link["href"] for link in preloads} == urls
+
+
 # ---------------------------------------------------------------------------
 # Spanish (ES) language support: pricing labels and the
 # SUPPORTED constants in both the head pre-paint script and the main script.
