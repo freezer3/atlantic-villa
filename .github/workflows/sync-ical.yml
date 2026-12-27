@@ -201,18 +201,6 @@ jobs:
             git push
           fi
 
-      # After the calendars are pushed, so a page that cannot be built never holds a booking back.
-      - name: Rebuild /pl/ and /es/ if index.html changed
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          python3 scripts/build_lang_pages.py
-          git add pl/ es/
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: rebuild /pl/ and /es/ from index.html [skip ci]"
-            git push
-          fi
-
       - name: Email alert on blocked wipe
         if: always() && steps.sync.outputs.wipe == '1' && vars.ALERT_EMAIL != ''
         uses: dawidd6/action-send-mail@v3

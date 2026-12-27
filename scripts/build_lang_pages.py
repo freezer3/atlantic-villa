@@ -6,7 +6,7 @@ language per address and advises against choosing it with a script or the browse
 https://developers.google.com/search/docs/specialty/international/managing-multi-regional-sites
 Each written page is index.html without the other two languages.
 
-sync-ical.yml runs this about every 15 minutes on main, so nobody has to run it by hand.
+lang-pages.yml runs this when index.html changes on main, so nobody has to run it by hand.
 """
 
 from __future__ import annotations
@@ -99,7 +99,7 @@ def build(source: str, lang: str) -> str:
     )
 
     page = LOCAL_FILE.sub("../", head + "</head>" + body)
-    page = re.sub(r'href="\./(?="| data-set-lang)', 'href="../', page)
+    page = re.sub(r'href="\./(?="|\?lang=)', 'href="../', page)
     page = re.sub(r'href="((?:pl|es)/)" data-set-lang', r'href="../\1" data-set-lang', page)
     return "\n".join(line.rstrip() for line in page.split("\n") if line.strip()) + "\n"
 

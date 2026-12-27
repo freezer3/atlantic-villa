@@ -147,7 +147,7 @@ Zmień tekst, zapisz, wgraj zmiany na serwer (patrz: deploy).
 
 ### Osobne adresy po polsku i hiszpańsku
 
-`atlanticvilla.net/pl/` i `atlanticvilla.net/es/` to ta sama strona w jednym języku, żeby Google mógł pokazać polską wersję Polakom, a hiszpańską Hiszpanom. **Nie edytuj `pl/index.html` ani `es/index.html`**: `scripts/build_lang_pages.py` robi je z `index.html`, a "Sync iCal feeds" uruchamia go na `main` co ok. 15 minut. Od razu: Actions -> Sync iCal feeds -> Run workflow.
+`atlanticvilla.net/pl/` i `atlanticvilla.net/es/` to ta sama strona w jednym języku, żeby Google mógł pokazać polską wersję Polakom, a hiszpańską Hiszpanom. **Nie edytuj `pl/index.html` ani `es/index.html`**: `scripts/build_lang_pages.py` robi je z `index.html`, a "Language pages" uruchamia go po każdej zmianie `index.html` na `main`. Tytuł i opisy po angielsku są w dwóch miejscach: w `<head>` i w `I18N_META`. Zmień oba naraz, inaczej testy i "Language pages" zgłoszą błąd.
 
 > **Uwaga (kalendarz, lokalizacja miesięcy):** nazwy miesięcy/dni i przyciski FullCalendar biorą się z paczek lokalizacji ładowanych osobno. **Muszą** pochodzić z `@fullcalendar/core@6.1.15/locales/<lang>.global.min.js` — ścieżka `fullcalendar@6.1.15/locales/*` (bez `@fullcalendar/core`) zwraca **404** i kalendarz zostaje po angielsku.
 

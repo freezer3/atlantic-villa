@@ -8,7 +8,11 @@
         var SUPPORTED = ['en', 'pl', 'es'];
         var DEFAULT_LANG = 'en';
         // Set on /pl/ and /es/, which hold one language (scripts/build_lang_pages.py).
-        var stored = document.documentElement.getAttribute('data-page-lang');
+        // Their EN link brings the choice in the address: a new tab or a browser
+        // without storage has no other way to know it.
+        var stored =
+          document.documentElement.getAttribute('data-page-lang') ||
+          new URLSearchParams(location.search).get('lang');
         try {
           stored = stored || localStorage.getItem('villa-atlantic-lang');
         } catch (e) {}
@@ -1541,7 +1545,7 @@
           >
           <div class="lang-switch">
             <a href="../pl/" data-set-lang="pl" hreflang="pl">PL</a>
-            <a href="../" data-set-lang="en" hreflang="en">EN</a>
+            <a href="../?lang=en" data-set-lang="en" hreflang="en">EN</a>
             <a href="../es/" data-set-lang="es" hreflang="es">ES</a>
           </div>
           <a
@@ -2904,7 +2908,6 @@
         SUPPORTED.forEach((x) => document.documentElement.classList.remove('lang-' + x));
         document.documentElement.classList.add('lang-' + l);
         document.documentElement.lang = l;
-        rememberLang(l);
         document.querySelectorAll('.lang-switch a').forEach((b) => {
           b.classList.toggle('active', b.dataset.setLang === l);
         });
@@ -2941,7 +2944,9 @@
       }
       // Bootstrap: pick stored/browser lang, apply it, wire the switch buttons.
       (function () {
-        let stored = PAGE_LANG;
+        const address = new URL(location.href);
+        const chosen = address.searchParams.get('lang');
+        let stored = PAGE_LANG || chosen;
         try {
           stored = stored || localStorage.getItem('villa-atlantic-lang');
         } catch (e) {}
@@ -2953,8 +2958,14 @@
           lang = SUPPORTED.includes(browser) ? browser : DEFAULT_LANG;
         }
         setLang(lang);
+        if (chosen) {
+          rememberLang(lang);
+          address.searchParams.delete('lang');
+          history.replaceState(null, '', address);
+        }
         document.querySelectorAll('.lang-switch a').forEach((link) => {
           link.addEventListener('click', (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return; // a new tab or window
             rememberLang(link.dataset.setLang);
             if (PAGE_LANG) return; // the other language is another page
             event.preventDefault();

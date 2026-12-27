@@ -64,7 +64,7 @@ def test_every_language_names_all_the_others(page: BeautifulSoup):
 
 def test_the_switch_links_to_the_other_languages(page: BeautifulSoup):
     links = {a["data-set-lang"]: a["href"] for a in page.select(".lang-switch a")}
-    assert links == {"pl": "../pl/", "en": "../", "es": "../es/"}
+    assert links == {"pl": "../pl/", "en": "../?lang=en", "es": "../es/"}
 
 
 def test_local_files_resolve_from_the_language_folder(page: BeautifulSoup, lang: str):
