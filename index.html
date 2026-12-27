@@ -4032,17 +4032,30 @@
       })();
 
       // ─── APARTMENT TABS ────────────────────────────────
+      const showApartment = (target) => {
+        document
+          .querySelectorAll('.apt-tab')
+          .forEach((t) => t.classList.toggle('active', t.dataset.apt === target));
+        document
+          .querySelectorAll('.apt-panel')
+          .forEach((p) => p.classList.toggle('active', p.id === 'apt-' + target));
+      };
       document.querySelectorAll('.apt-tab').forEach((tab) => {
-        tab.addEventListener('click', () => {
-          const target = tab.dataset.apt;
-          document
-            .querySelectorAll('.apt-tab')
-            .forEach((t) => t.classList.toggle('active', t.dataset.apt === target));
-          document
-            .querySelectorAll('.apt-panel')
-            .forEach((p) => p.classList.toggle('active', p.id === 'apt-' + target));
-        });
+        tab.addEventListener('click', () => showApartment(tab.dataset.apt));
       });
+      // A link opens its tab before the browser jumps to it: a hidden panel has no place to jump to.
+      document.querySelectorAll('a[href^="#apt-"]').forEach((link) => {
+        link.addEventListener('click', () => showApartment(link.hash.replace('#apt-', '')));
+      });
+      // The same for an address that ends in #apt-gardens.
+      const showApartmentInAddress = () => {
+        const panel = document.getElementById(window.location.hash.slice(1));
+        if (!panel?.matches('.apt-panel:not(.active)')) return;
+        showApartment(panel.id.replace('apt-', ''));
+        panel.scrollIntoView();
+      };
+      showApartmentInAddress();
+      window.addEventListener('hashchange', showApartmentInAddress);
 
       function trackAnalytics(name, params) {
         if (typeof gtag !== 'function') return;
