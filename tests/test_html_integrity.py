@@ -397,7 +397,8 @@ def test_structured_data_says_only_what_the_page_says(soup: BeautifulSoup, cname
     whole = " ".join(soup.body.get_text(" ").split())
     assert lodging["telephone"] in whole
     assert lodging["identifier"]["value"] in whole
-    assert not {"aggregateRating", "review", "starRating"} & set(lodging)
+    for place in (lodging, *lodging["containsPlace"]):
+        assert not {"aggregateRating", "review", "starRating"} & set(place)
     for word in ("addressLocality", "addressRegion"):
         assert lodging["address"][word] in whole
     amenities = soup.select_one("section.amenities").get_text(" ").lower()
