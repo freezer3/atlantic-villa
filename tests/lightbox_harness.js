@@ -113,6 +113,21 @@ box.press('.lightbox-next');
 box.pending[0].load();
 assert.strictEqual(box.lbImg.src, 'b.webp');
 
+// The next photo's copy is fetched ahead and opens sharp, with nothing more to fetch for it.
+const files = () => box.pending.map((p) => p.url);
+box = open([tile('a', 'a.webp'), tile('b', 'b.webp')], { boxWidth: 900, dpr: 2 });
+assert.deepStrictEqual(files(), ['a-1800.webp', 'b-1800.webp']);
+box.pending.forEach((p) => p.load());
+box.press('.lightbox-next');
+assert.strictEqual(box.lbImg.src, 'b-1800.webp');
+assert.strictEqual(box.pending.length, 2);
+
+// Never on a phone whose tiles are sharp enough, and never an original.
+box = open([tile('a', 'a.webp'), tile('b', 'b.webp')], phone);
+assert.deepStrictEqual(files(), []);
+box = open([tile('a', 'a.webp'), tile('b', 'b.webp', '3600')], { boxWidth: 1800, dpr: 2 });
+assert(!files().includes('b.JPG'));
+
 // A pinch on a phone fetches a bigger file once, and again after a failed download.
 box = open([tile('a', 'a.webp')], phone);
 box.window.visualViewport.scale = 3;
