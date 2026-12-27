@@ -10,20 +10,33 @@ import pathlib
 import re
 import subprocess
 
+import pytest
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 ADDRESS = re.compile(rb"[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
 # google.com: the calendar's event ids look like addresses.
-OPEN_DOMAINS = {"atlanticvilla.net", "example.com", "example.org", "google.com"}
+OPEN_DOMAINS = {
+    "atlanticvilla.net",
+    "example.com",
+    "example.org",
+    "google.com",
+    "group.calendar.google.com",
+}
+NOT_ADDRESSES = re.compile(r"git@github\.com|.+\.(?:avif|jpe?g|png|svg|webp)", re.I)
+FOLD = re.compile(rb"\r?\n[ \t]")
 CONTACT = re.compile(r'(?:mailto:|formsubmit\.co/)([^"?]+@[^"?]+)')
 
 
 def private_addresses(text: bytes, published: set[str]) -> set[str]:
-    found = {match.decode() for match in ADDRESS.findall(text)}
+    """Also the %40 form of a link and an address folded over two lines of a calendar feed."""
+    plain = FOLD.sub(b"", text).replace(b"%40", b"@")
+    found = {match.decode() for match in ADDRESS.findall(text + b"\n" + plain)}
     return {
         address
         for address in found - published
         if address.partition("@")[2].lower() not in OPEN_DOMAINS
         and not address.endswith(".iam.gserviceaccount.com")
+        and not NOT_ADDRESSES.fullmatch(address)
     }
 
 
@@ -41,8 +54,14 @@ def test_no_private_address_in_a_tracked_file():
     assert not leaks, f"private e-mail addresses (count per file): {leaks}"
 
 
-def test_the_check_finds_a_private_address():
+@pytest.mark.parametrize("form", ["{}@{}", "{}%40{}", "{}@\r\n {}"])
+def test_the_check_finds_a_private_address(form):
     private = "@".join(("someone.private", "mail.example"))
-    text = f"ORGANIZER:mailto:{private}\r\nUID:abc@google.com\r\n".encode()
+    text = f"X:mailto:{form.format('someone.private', 'mail.example')}\r\n".encode()
     assert private_addresses(text, set()) == {private}
     assert private_addresses(text, {private}) == set()
+
+
+def test_the_check_passes_what_only_looks_like_an_address():
+    text = b'UID:abc@google.com\r\n<img src="hero@2x.webp"> git@github.com:owner/site.git'
+    assert private_addresses(text, set()) == set()
