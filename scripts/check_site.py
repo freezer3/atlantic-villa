@@ -103,6 +103,8 @@ def run_checks(domain: str, fetcher=fetch, days_fn=cert_days_left) -> list[str]:
     """Every failure, not just the first — one run should report the whole picture."""
     failures = check_page(f"https://{domain}/", fetcher)
     failures += check_page(f"https://www.{domain}/", fetcher)
+    for lang in ("pl", "es"):
+        failures += check_page(f"https://{domain}/{lang}/", fetcher)
     for path in ICS_PATHS:
         failures += check_ics(f"https://{domain}{path}", fetcher)
     failures += check_cert(domain, days_fn)

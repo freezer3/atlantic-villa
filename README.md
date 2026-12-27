@@ -145,6 +145,10 @@ Teksty, których nie da się zrobić rodzeństwem `data-lang` (tytuł strony, me
 
 Zmień tekst, zapisz, wgraj zmiany na serwer (patrz: deploy).
 
+### Osobne adresy po polsku i hiszpańsku
+
+`atlanticvilla.net/pl/` i `atlanticvilla.net/es/` to ta sama strona w jednym języku, żeby Google mógł pokazać polską wersję Polakom, a hiszpańską Hiszpanom. **Nie edytuj `pl/index.html` ani `es/index.html`**: `scripts/build_lang_pages.py` robi je z `index.html`, a "Sync iCal feeds" uruchamia go na `main` co ok. 15 minut. Od razu: Actions -> Sync iCal feeds -> Run workflow.
+
 > **Uwaga (kalendarz, lokalizacja miesięcy):** nazwy miesięcy/dni i przyciski FullCalendar biorą się z paczek lokalizacji ładowanych osobno. **Muszą** pochodzić z `@fullcalendar/core@6.1.15/locales/<lang>.global.min.js` — ścieżka `fullcalendar@6.1.15/locales/*` (bez `@fullcalendar/core`) zwraca **404** i kalendarz zostaje po angielsku.
 
 ---
@@ -184,6 +188,7 @@ Powód: 2026-08-02 ktoś wyłączył Pages w ustawieniach repo. DNS, TLS, saniti
 ```
 atlantic-villa/
 ├── index.html              ← jedyny plik strony (HTML + CSS + JS w jednym)
+├── pl/, es/                ← robione z index.html, nie edytuj
 ├── README.md               ← ten plik
 ├── images/
 │   ├── hero-poster.jpg     ← obraz wyświetlany zanim załaduje się wideo
