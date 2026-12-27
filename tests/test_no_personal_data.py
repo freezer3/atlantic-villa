@@ -29,8 +29,8 @@ CONTACT = re.compile(r'(?:mailto:|formsubmit\.co/)([^"?]+@[^"?]+)')
 
 def private_addresses(text: bytes, published: set[str]) -> set[str]:
     """Also the %40 form of a link and an address folded over two lines of a calendar feed."""
-    plain = FOLD.sub(b"", text).replace(b"%40", b"@")
-    found = {match.decode() for match in ADDRESS.findall(text + b"\n" + plain)}
+    plain = FOLD.sub(b"", text) if b"BEGIN:VCALENDAR" in text else text
+    found = {match.decode() for match in ADDRESS.findall(plain.replace(b"%40", b"@"))}
     return {
         address
         for address in found - published
@@ -57,11 +57,15 @@ def test_no_private_address_in_a_tracked_file():
 @pytest.mark.parametrize("form", ["{}@{}", "{}%40{}", "{}@\r\n {}"])
 def test_the_check_finds_a_private_address(form):
     private = "@".join(("someone.private", "mail.example"))
-    text = f"X:mailto:{form.format('someone.private', 'mail.example')}\r\n".encode()
+    text = (
+        f"BEGIN:VCALENDAR\r\nX:mailto:{form.format('someone.private', 'mail.example')}\r\n".encode()
+    )
     assert private_addresses(text, set()) == {private}
     assert private_addresses(text, {private}) == set()
 
 
 def test_the_check_passes_what_only_looks_like_an_address():
     text = b'UID:abc@google.com\r\n<img src="hero@2x.webp"> git@github.com:owner/site.git'
+    assert private_addresses(text, set()) == set()
+    text = b"Write to info@atlanticvilla.net\n or call"
     assert private_addresses(text, set()) == set()
