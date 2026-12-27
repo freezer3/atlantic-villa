@@ -193,7 +193,7 @@ atlantic-villa/
 │   │   └── downstairs/     ← zdjęcia Gardens
 │   ├── location/           ← mapa lokalizacji
 │   ├── surroundings/       ← plaża, miasto, góry, korty tenisowe
-│   └── tiles/              ← kopie WebP do kafelków (`srcset`), klik otwiera oryginał; podmieniasz zdjęcie: usuń jego `srcset` i `sizes`
+│   └── tiles/              ← kopie WebP do kafelków (`srcset`), klik otwiera oryginał; podmieniasz zdjęcie: usuń jego `srcset`, `sizes`, `width` i `height`
 └── videos/
     └── hero.mp4            ← wideo hero (15s, 1.7 MB)
 ```
