@@ -50,6 +50,9 @@ with "Make changes to events" on both calendars) and CHANNEL_ICAL_URLS, a JSON
 object {listing: export URL} with exactly the LISTINGS keys (else exit 1,
 nothing written). Without GOOGLE_SERVICE_ACCOUNT_JSON the script prints a
 notice and exits 0.
+
+In Actions it sets the step output ``google_changed=1`` before writing to Google;
+the workflow then starts itself once more, so the site shows the change at once.
 """
 
 from __future__ import annotations
@@ -391,6 +394,10 @@ def main(argv: list[str]) -> int:
     MIRROR_DIR.mkdir(parents=True, exist_ok=True)
     for name, ics in mirrors.items():
         (MIRROR_DIR / f"{name}.ics").write_text(ics, encoding="utf-8")
+    # Before the writes: a run that dies halfway may already have changed Google.
+    if (inserts or deletes) and (output := os.environ.get("GITHUB_OUTPUT")):
+        with open(output, "a", encoding="utf-8") as f:
+            f.write("google_changed=1\n")
     for apt, body in inserts:
         session.post(f"{API}/{CALENDARS[apt]}/events", json=body, timeout=30).raise_for_status()
     for apt, ev_id in deletes:

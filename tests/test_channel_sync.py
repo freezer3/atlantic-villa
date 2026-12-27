@@ -3,13 +3,18 @@
 import contextlib
 import datetime as dt
 import io
+import json
 import socket
+import sys
 import threading
 import time
+import types
 import urllib.error
 
+import channel_sync
 import pytest
 from channel_sync import (
+    LISTINGS,
     TAG,
     _fetch,
     gcal_range,
@@ -332,3 +337,48 @@ def test_fetch_does_not_retry_a_client_error(monkeypatch):
     calls, _ = fake_urlopen(monkeypatch, [http_error(404)])
     assert str(_fetch("booking-gardens", SECRET)) == "HTTPError 404"
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("booked, written", [(True, "google_changed=1\n"), (False, "")])
+def test_a_booking_written_to_google_asks_for_another_run(monkeypatch, tmp_path, booked, written):
+    """Without the output the site offers a night just booked on Airbnb for 15 more minutes.
+    A run that changed nothing must not ask, or every run would start another. The output
+    is there before the first write, so a run that dies in the middle asks too."""
+    output = tmp_path / "output"
+    output.touch()
+
+    class Google:
+        def __init__(self, _creds):
+            pass
+
+        def get(self, *_args, **_kwargs):
+            return types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: {})
+
+        def post(self, *_args, **_kwargs):
+            raise ConnectionError("Google went away")
+
+    credentials = types.SimpleNamespace(from_service_account_info=lambda *_a, **_k: None)
+    fakes = {
+        "google": types.ModuleType("google"),
+        "google.auth": types.ModuleType("google.auth"),
+        "google.auth.transport": types.ModuleType("google.auth.transport"),
+        "google.auth.transport.requests": types.SimpleNamespace(AuthorizedSession=Google),
+        "google.oauth2": types.SimpleNamespace(
+            service_account=types.SimpleNamespace(Credentials=credentials)
+        ),
+    }
+    for name, module in fakes.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_JSON", "{}")
+    monkeypatch.setenv("CHANNEL_ICAL_URLS", json.dumps(dict.fromkeys(LISTINGS, "https://x")))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    stay = feed(("2099-01-06", "2099-01-09", "Reserved"))
+    monkeypatch.setattr(
+        channel_sync,
+        "_fetch",
+        lambda name, _url: stay if booked and name == "airbnb-cliffs" else feed(),
+    )
+    with pytest.raises(ConnectionError) if booked else contextlib.nullcontext():
+        channel_sync.main([])
+    assert output.read_text() == written

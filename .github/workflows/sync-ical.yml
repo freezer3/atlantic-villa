@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  actions: write # start the follow-up run ("Show the change on the site")
 
 # Two overlapping runs would both insert the same new Airbnb/Booking event.
 concurrency:
@@ -173,12 +174,14 @@ jobs:
 
       # Airbnb / Booking.com <-> Google Calendar (scripts/channel_sync.py).
       # Runs after the website feeds so a Google API outage can never stop the
-      # site sync; its new events reach the site feed on the next run. It also
-      # runs when the site step failed. A broken feed fails this step (the run
-      # goes red, alert-router.yml opens its issue) but healthy listings and the
-      # mirrors are still committed. Mirrors are written before the Google writes, so a
-      # crash there still publishes them; a crash before that leaves them unchanged.
+      # site sync; "Show the change on the site" below brings its new events to the
+      # site feed. It also runs when the site step failed. A broken feed fails this
+      # step (the run goes red, alert-router.yml opens its issue) but healthy listings
+      # and the mirrors are still committed. Mirrors are written before the Google
+      # writes, so a crash there still publishes them; a crash before that leaves them
+      # unchanged.
       - name: Sync Airbnb / Booking with Google Calendar
+        id: channels
         if: ${{ !cancelled() }}
         # Longer than all 5 listings down at once: 3 tries of 45 s and 2 waits of 10 s
         # each, 13 minutes. Healthy listings must still sync while another one is down.
@@ -209,6 +212,19 @@ jobs:
             # lang-pages.yml pushes to main too, and only to its own folders.
             git push || { git pull --rebase origin main && git push; }
           fi
+
+      # The site feed was read before the step above wrote to Google, so the site would
+      # offer a night just booked on Airbnb or Booking until the next run, 15 minutes
+      # later. The concurrency group holds the new run until this one ends. A run started
+      # here never starts another, so two sources that disagree cannot loop.
+      - name: Show the change on the site
+        if: ${{ !cancelled() && steps.channels.outputs.google_changed == '1' && github.actor != 'github-actions[bot]' }}
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh workflow run sync-ical.yml --repo "$GITHUB_REPOSITORY" --ref main
+          || echo "::warning::No follow-up run; the site gets the change on the next regular one."
 
       - name: Email alert on blocked wipe
         if: always() && steps.sync.outputs.wipe == '1' && vars.ALERT_EMAIL != ''
