@@ -338,7 +338,7 @@ def test_sanitize_is_semantically_non_idempotent_for_dtend_shift():
 def test_output_uses_crlf_line_endings():
     """RFC 5545 requires CRLF between content lines. Several strict
     consumers (some Outlook versions, older .ics parsers) reject LF-only
-    feeds. Browsers and FullCalendar are lenient but we should emit a
+    feeds. The site's calendar is lenient but we should emit a
     compliant format."""
     out = sanitize(_load("busy_event"))
     # Every line ending that's not the tail should be \r\n

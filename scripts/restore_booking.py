@@ -111,7 +111,7 @@ def _dt_property(prop: str, value: str, tzid: str | None = None) -> str:
     ``<prop>;VALUE=DATE:YYYYMMDD``. Timed values are kept raw (e.g.
     ``20260713T100000Z``) and emitted without the ``VALUE=DATE`` parameter —
     tagging a date-time as ``VALUE=DATE`` violates RFC 5545 and makes parsers
-    (FullCalendar's ical.js included) silently drop the time. A timed value
+    silently drop the time. A timed value
     with a ``tzid`` is re-anchored to its original zone
     (``<prop>;TZID=<tzid>:<value>``); without one it stays a UTC ``Z`` value or
     a floating local time. Emitting a zoned booking with no TZID would let the
