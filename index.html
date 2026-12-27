@@ -120,6 +120,58 @@
     <meta property="og:url" content="https://atlanticvilla.net/" />
     <meta property="og:image" content="https://atlanticvilla.net/images/hero-poster.jpg" />
     <link rel="canonical" href="https://atlanticvilla.net/" />
+    <!-- Facts for search engines, each one also written on the page. LodgingBusiness and not
+         VacationRental: Google takes that type only from sites connected to its Hotel Center. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "LodgingBusiness",
+        "@id": "https://atlanticvilla.net/#villa",
+        "name": "Villa Atlantic",
+        "url": "https://atlanticvilla.net/",
+        "image": [
+          "https://atlanticvilla.net/images/hero-poster.jpg",
+          "https://atlanticvilla.net/images/tiles/Cliffs-1800.webp",
+          "https://atlanticvilla.net/images/tiles/Taras1-1800.webp"
+        ],
+        "telephone": "+48 604 782 783",
+        "priceRange": "€120-€290 per night",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "Puerto de Santiago",
+          "addressRegion": "Tenerife",
+          "addressCountry": "ES"
+        },
+        "geo": { "@type": "GeoCoordinates", "latitude": 28.227115, "longitude": -16.841604 },
+        "identifier": {
+          "@type": "PropertyValue",
+          "name": "Vivienda Vacacional",
+          "value": "VV-38-4-0114318"
+        },
+        "amenityFeature": [
+          { "@type": "LocationFeatureSpecification", "name": "Private pool", "value": true },
+          { "@type": "LocationFeatureSpecification", "name": "Private garden", "value": true },
+          { "@type": "LocationFeatureSpecification", "name": "Washing machine", "value": true },
+          { "@type": "LocationFeatureSpecification", "name": "Wi-Fi", "value": true }
+        ],
+        "containsPlace": [
+          {
+            "@type": "Apartment",
+            "name": "Villa Atlantic Cliffs",
+            "numberOfBedrooms": 3,
+            "occupancy": { "@type": "QuantitativeValue", "maxValue": 5 },
+            "floorSize": { "@type": "QuantitativeValue", "value": 109, "unitCode": "MTK" }
+          },
+          {
+            "@type": "Apartment",
+            "name": "Villa Atlantic Gardens",
+            "numberOfBedrooms": 2,
+            "occupancy": { "@type": "QuantitativeValue", "maxValue": 6 },
+            "floorSize": { "@type": "QuantitativeValue", "value": 85, "unitCode": "MTK" }
+          }
+        ]
+      }
+    </script>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="favicon.svg" />
     <meta name="twitter:card" content="summary_large_image" />

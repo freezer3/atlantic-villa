@@ -9,8 +9,10 @@ missing image assets).
 
 from __future__ import annotations
 
+import json
 import pathlib
 import re
+import xml.etree.ElementTree as ET
 from collections import Counter
 from urllib.parse import unquote
 
@@ -370,3 +372,50 @@ def test_no_third_party_stylesheet_blocks_the_first_paint(soup: BeautifulSoup):
     # The onload needs JavaScript; without it the same stylesheet comes from <noscript>.
     without_js = {link["href"] for link in soup.select("head noscript link[rel=stylesheet]")}
     assert {link["href"] for link in links} == without_js
+
+
+# ---------------------------------------------------------------------------
+# What search engines read: robots.txt, sitemap.xml and the structured data.
+# ---------------------------------------------------------------------------
+
+
+def test_robots_allows_the_site_and_names_the_sitemap(cname_domain: str):
+    lines = (REPO_ROOT / "robots.txt").read_text(encoding="utf-8").splitlines()
+    assert "Allow: /" in lines
+    assert not [line for line in lines if line.lower().startswith("disallow")]
+    assert f"Sitemap: https://{cname_domain}/sitemap.xml" in lines
+
+
+def test_sitemap_lists_the_canonical_address(soup: BeautifulSoup):
+    locations = [loc.text for loc in ET.parse(REPO_ROOT / "sitemap.xml").findall(".//{*}loc")]
+    assert soup.find("link", rel="canonical")["href"] in locations
+
+
+def test_structured_data_says_only_what_the_page_says(soup: BeautifulSoup, cname_domain: str):
+    """Google may ignore or penalise data that the visitor cannot see on the page."""
+    lodging = json.loads(soup.find("script", type="application/ld+json").string)
+    whole = " ".join(soup.body.get_text(" ").split())
+    assert lodging["telephone"] in whole
+    assert lodging["identifier"]["value"] in whole
+    for place in (lodging, *lodging["containsPlace"]):
+        assert not {"aggregateRating", "review", "starRating"} & set(place)
+    for word in ("addressLocality", "addressRegion"):
+        assert lodging["address"][word] in whole
+    amenities = soup.select_one("section.amenities").get_text(" ").lower()
+    assert all(feature["name"].lower() in amenities for feature in lodging["amenityFeature"])
+    low, high = map(int, re.findall(r"€(\d+)", lodging["priceRange"]))
+    # A cleaning fee is a .price too, without the "/ night" of the nightly ones.
+    nights = soup.select("#pricing .price:has(small)")
+    nightly = [int(re.search(r"\d+", night.text)[0]) for night in nights]
+    assert (low, high) == (min(nightly), max(nightly))
+    geo = lodging["geo"]
+    assert (
+        f"query={geo['latitude']},{geo['longitude']}" in soup.select_one("a.location-map")["href"]
+    )
+    for image in lodging["image"]:
+        assert (REPO_ROOT / image.removeprefix(f"https://{cname_domain}/")).exists(), image
+    for apartment in lodging["containsPlace"]:
+        panel = soup.select_one("#apt-" + apartment["name"].split()[-1].lower()).get_text(" ")
+        assert f"{apartment['floorSize']['value']} m²" in panel
+        assert len(re.findall("Bedroom with", panel)) == apartment["numberOfBedrooms"]
+        assert f"up to {apartment['occupancy']['maxValue']} guests" in " ".join(panel.split())
