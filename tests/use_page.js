@@ -60,9 +60,14 @@ const cardOpens = async (card, id) => {
 
 const sectionShown = async (id) => {
   await pause(300);
-  const { top, height } = document.getElementById(id).getBoundingClientRect();
-  const tab = document.querySelector('.apt-tab.active').dataset.apt;
-  return { visible: height > 0, atTop: Math.abs(top) < 5, tab };
+  const menu = document.querySelector('.nav').getBoundingClientRect().bottom;
+  const inView = (element) => {
+    const { top, bottom, height } = element.getBoundingClientRect();
+    return height > 0 && top >= menu && bottom <= innerHeight;
+  };
+  const heading = [...document.querySelectorAll(`#${id} :is(h2, h3)`)].find((h) => h.offsetParent);
+  const tab = document.querySelector('.apt-tab.active');
+  return { heading: !!heading && inView(heading), tabInView: inView(tab), tab: tab.dataset.apt };
 };
 
 const followLinks = async () => {
@@ -76,8 +81,12 @@ const followLinks = async () => {
   clickTab('cliffs');
   location.hash = '#apt-gardens';
   seen['address in an open page'] = await sectionShown('apt-gardens');
-  history.replaceState(null, '', location.pathname);
   clickTab('cliffs');
+  location.hash = '#pricing';
+  await pause(300);
+  history.back();
+  await pause(300);
+  seen['back after another tab'] = await sectionShown('apt-cliffs');
   return seen;
 };
 

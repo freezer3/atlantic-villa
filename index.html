@@ -823,6 +823,7 @@
 
       .apt-panel {
         display: none;
+        scroll-margin-top: 170px; /* a link to it leaves the tabs in view below the menu */
       }
       .apt-panel.active {
         display: block;
@@ -4041,7 +4042,12 @@
           .forEach((p) => p.classList.toggle('active', p.id === 'apt-' + target));
       };
       document.querySelectorAll('.apt-tab').forEach((tab) => {
-        tab.addEventListener('click', () => showApartment(tab.dataset.apt));
+        tab.addEventListener('click', () => {
+          showApartment(tab.dataset.apt);
+          // The address no longer names the open tab, so Back must not return to that one.
+          if (window.location.hash.startsWith('#apt-'))
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+        });
       });
       // A link opens its tab before the browser jumps to it: a hidden panel has no place to jump to.
       document.querySelectorAll('a[href^="#apt-"]').forEach((link) => {

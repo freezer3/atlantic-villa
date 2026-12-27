@@ -171,7 +171,13 @@ def test_no_booked_day_shows_a_price(used_page, view):
 )
 def test_link_shows_its_section(used_page, link, tab):
     """Cards and addresses that lead to an apartment open its tab first."""
-    assert used_page["links"][link] == {"visible": True, "atTop": True, "tab": tab}
+    seen = used_page["links"][link]
+    assert (seen["heading"], seen["tab"]) == (True, tab)
+    assert seen["tabInView"] or link == "whole villa card"
+
+
+def test_back_keeps_the_tab_the_guest_chose(used_page):
+    assert used_page["links"]["back after another tab"]["tab"] == "cliffs"
 
 
 def test_the_form_returns_to_the_page_it_was_sent_from(used_page):
