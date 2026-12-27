@@ -54,9 +54,10 @@ jobs:
     # rather than read from the payload: an expression that silently evaluated to
     # empty would disable the whole router, which is the one thing it must never
     # do. Everything that is not a terminal verdict on our own code is dropped
-    # here too, so only a run worth acting on gets a runner. A timeout is on the
-    # list because it is a real failure that left executed steps behind; a manual
-    # or concurrency cancel is not.
+    # here too, so only a run worth acting on gets a runner. A manual or
+    # concurrency cancel is not on the list, and neither is a job that ran out of
+    # its own timeout-minutes: GitHub reports it as a cancel too. A step that runs out of
+    # its timeout-minutes fails the run, so long steps need that limit.
     if: >-
       github.event.workflow_run.head_branch == 'main' &&
       contains(fromJSON('["success","failure","timed_out"]'), github.event.workflow_run.conclusion)
@@ -107,8 +108,8 @@ jobs:
           # after multiple attempts" — an Actions incident or a capacity blip).
           # Nothing of ours ran, so there is nothing to alert about, and mailing
           # on it is what trains you to ignore the mail. The gate is the step
-          # count and never the conclusion string: a timeout-minutes kill does
-          # leave executed steps behind, so a real hang is not swallowed here.
+          # count and never the conclusion string: a step killed by its
+          # timeout-minutes did execute, so a real hang is not swallowed here.
           # An unreadable jobs list falls through to alerting rather than to
           # silence — this router failing open is the whole point of it.
           steps_run="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '[.jobs[].steps[]] | length')" || steps_run=unknown

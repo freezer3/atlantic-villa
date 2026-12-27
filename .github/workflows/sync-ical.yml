@@ -27,7 +27,7 @@ jobs:
     # The steps have limits of their own: a step that runs out fails the run and
     # alert-router.yml opens an issue, a job that runs out counts as cancelled and
     # nobody hears about it.
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       # ref: main, not the trigger SHA: a run held by `concurrency` must start
       # from the commit the previous run pushed, or its own push is rejected.
@@ -180,8 +180,9 @@ jobs:
       # crash there still publishes them; a crash before that leaves them unchanged.
       - name: Sync Airbnb / Booking with Google Calendar
         if: ${{ !cancelled() }}
-        # Enough for all 5 listings sending data without end: 3 tries of 30 s each.
-        timeout-minutes: 12
+        # Longer than all 5 listings down at once: 3 tries of 45 s and 2 waits of 10 s
+        # each, 13 minutes. Healthy listings must still sync while another one is down.
+        timeout-minutes: 15
         env:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           # JSON {listing: Airbnb/Booking export URL}; listing names in scripts/channel_sync.py
