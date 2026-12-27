@@ -382,6 +382,7 @@ def test_no_third_party_stylesheet_blocks_the_first_paint(soup: BeautifulSoup):
 def test_robots_allows_the_site_and_names_the_sitemap(cname_domain: str):
     lines = (REPO_ROOT / "robots.txt").read_text(encoding="utf-8").splitlines()
     assert "Allow: /" in lines
+    assert not [line for line in lines if line.lower().startswith("disallow")]
     assert f"Sitemap: https://{cname_domain}/sitemap.xml" in lines
 
 
@@ -396,9 +397,15 @@ def test_structured_data_says_only_what_the_page_says(soup: BeautifulSoup, cname
     whole = " ".join(soup.body.get_text(" ").split())
     assert lodging["telephone"] in whole
     assert lodging["identifier"]["value"] in whole
-    assert lodging["address"]["addressLocality"] in whole
+    assert not {"aggregateRating", "review", "starRating"} & set(lodging)
+    for word in ("addressLocality", "addressRegion"):
+        assert lodging["address"][word] in whole
+    amenities = soup.select_one("section.amenities").get_text(" ").lower()
+    assert all(feature["name"].lower() in amenities for feature in lodging["amenityFeature"])
     low, high = map(int, re.findall(r"€(\d+)", lodging["priceRange"]))
-    nightly = [int(re.search(r"\d+", el.text)[0]) for el in soup.select("#pricing .price")]
+    # A cleaning fee is a .price too, without the "/ night" of the nightly ones.
+    nights = soup.select("#pricing .price:has(small)")
+    nightly = [int(re.search(r"\d+", night.text)[0]) for night in nights]
     assert (low, high) == (min(nightly), max(nightly))
     geo = lodging["geo"]
     assert (
@@ -409,4 +416,5 @@ def test_structured_data_says_only_what_the_page_says(soup: BeautifulSoup, cname
     for apartment in lodging["containsPlace"]:
         panel = soup.select_one("#apt-" + apartment["name"].split()[-1].lower()).get_text(" ")
         assert f"{apartment['floorSize']['value']} m²" in panel
+        assert len(re.findall("Bedroom with", panel)) == apartment["numberOfBedrooms"]
         assert f"up to {apartment['occupancy']['maxValue']} guests" in " ".join(panel.split())
