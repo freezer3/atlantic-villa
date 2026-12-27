@@ -171,7 +171,7 @@ Konfiguracja, gdyby trzeba było ją kiedyś odtworzyć:
 
 ### Monitoring: canary (`.github/workflows/uptime.yml`)
 
-Po każdym przebiegu synchronizacji kalendarzy, czyli co około 15 minut (cron GitHuba to tylko zapas, mediana co 7 h), pobiera **żywą** stronę i sprawdza, że naprawdę serwuje willę: HTTP 200 + treść naszej strony (nie parkingu domeny ani 404 GitHuba), oba kanały `ical/*.ics` i 4 importowane pliki `ical/mirror/*.ics` jako prawidłowy `BEGIN:VCALENDAR`, oraz certyfikat TLS ważny jeszcze ponad 14 dni.
+Po każdym przebiegu synchronizacji kalendarzy, czyli co około 15 minut (cron GitHuba to tylko zapas, mediana co 7 h), pobiera **żywą** stronę i sprawdza, że naprawdę serwuje willę: HTTP 200 + treść naszej strony (nie parkingu domeny ani 404 GitHuba), oba kanały `ical/*.ics` i 4 importowane pliki `ical/mirror/*.ics` jako prawidłowy `BEGIN:VCALENDAR`, to, czy kalendarz na stronie umie odczytać oba kanały (gdy nie umie, np. przez wpis „co piątek i sobotę", goście widzą same szare dni), oraz certyfikat TLS ważny jeszcze ponad 14 dni.
 
 Jeśli przyczyną jest konfiguracja Pages w repo (wyłączone Pages, skasowana domena, zmieniona gałąź) — canary **sam ją przywraca** i strona wraca bez udziału człowieka. Run i tak kończy się na czerwono, żeby awaria została w historii Actions.
 

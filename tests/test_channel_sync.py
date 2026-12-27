@@ -1,7 +1,11 @@
-"""Tests for scripts/channel_sync.py (pure core only, no network)."""
+"""Tests for scripts/channel_sync.py (no network beyond this machine)."""
 
+import contextlib
 import datetime as dt
 import io
+import socket
+import threading
+import time
 import urllib.error
 
 import pytest
@@ -296,6 +300,32 @@ def test_fetch_gives_up_after_the_last_attempt(monkeypatch, capsys, err):
     assert isinstance(res, OSError) and "SECRET" not in str(res)
     assert len(calls) == 3
     assert "SECRET" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "start,error",
+    [
+        (b"", "TimeoutError"),  # not even a status line ends
+        (b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n", "TimeoutError"),
+        (b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\ncut", "IncompleteRead"),
+    ],
+)
+def test_fetch_ends_when_the_server_does_not(start, error):
+    """A server that sends a byte now and then must not hold the sync for hours."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+
+        def serve():
+            conn, _ = server.accept()
+            with conn, contextlib.suppress(OSError):
+                conn.recv(4096)
+                conn.sendall(start)
+                while not start.endswith(b"cut"):
+                    conn.sendall(b"x")
+                    time.sleep(0.05)
+
+        threading.Thread(target=serve, daemon=True).start()
+        url = f"http://127.0.0.1:{server.getsockname()[1]}"
+        assert str(_fetch("airbnb-cliffs", url, attempts=1, limit=0.4)) == error
 
 
 def test_fetch_does_not_retry_a_client_error(monkeypatch):

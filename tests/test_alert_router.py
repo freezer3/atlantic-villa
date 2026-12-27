@@ -103,7 +103,7 @@ def test_router_suppresses_runner_acquisition_failures(router: str):
 
 
 def test_suppression_keys_on_step_count_never_on_the_conclusion(router: str):
-    """A timeout-minutes kill DOES leave executed steps behind and must still
+    """A step killed by its timeout-minutes DOES leave executed steps behind and must still
     alert. The moment the suppression starts matching on a conclusion string
     instead of the step count, a real hang gets swallowed. The 2026-08-06 canary
     run reported its job as cancelled, so that string is the tempting shortcut

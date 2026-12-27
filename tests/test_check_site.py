@@ -7,9 +7,19 @@ the ones that fail on a *plausible* wrong answer, and those are what is pinned
 here.
 """
 
+import shutil
+
 import check_site
 import pytest
-from check_site import check_cert, check_ics, check_page, main, production_domain, run_checks
+from check_site import (
+    check_cert,
+    check_ics,
+    check_page,
+    check_site_calendar,
+    main,
+    production_domain,
+    run_checks,
+)
 
 REAL_PAGE = '<html><head><title>Villa Atlantic</title><link rel="canonical" href="/"></head></html>'
 GITHUB_404 = "<html><head><title>Site not found &middot; GitHub Pages</title></head></html>"
@@ -63,6 +73,23 @@ def test_ics_failures_are_caught(response):
     assert check_ics(url, _fetcher({url: response})) != []
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node runs the calendar of the page")
+@pytest.mark.parametrize(
+    "event,reason",
+    [
+        ("DTSTART;VALUE=DATE:20260501\r\nDTEND;VALUE=DATE:20260508", ""),
+        ("DTSTART;VALUE=DATE:20260501\r\nRRULE:FREQ=WEEKLY;BYDAY=FR", ""),
+        ("DTSTART;VALUE=DATE:20260501\r\nRRULE:FREQ=WEEKLY;BYDAY=FR,SA", "unsupported rule"),
+        ("DTSTART;VALUE=DATE:20260231", "bad date"),
+    ],
+)
+def test_an_entry_the_site_calendar_cannot_read_is_caught(event, reason):
+    url = "https://x/ical/a.ics"
+    feed = f"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n{event}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    failures = check_site_calendar(url, _fetcher({url: (200, feed)}))
+    assert reason in failures[0] if reason else failures == []
+
+
 @pytest.mark.parametrize(
     "days,expected_failure", [(90, False), (15, False), (14, False), (13, True), (0, True)]
 )
@@ -83,6 +110,22 @@ def test_run_checks_reports_every_failure_not_just_the_first():
     failures = run_checks("x", all_dead, lambda host: 0)
     # apex + www + 2 languages + 2 site calendars + 4 platform mirrors + certificate
     assert len(failures) == 11
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node runs the calendar of the page")
+def test_run_checks_reads_the_site_feeds_with_the_calendar():
+    odd = REAL_ICS.replace(
+        "END:VCALENDAR",
+        "BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20260501\r\nRRULE:FREQ=WEEKLY;BYDAY=FR,SA\r\n"
+        "END:VEVENT\r\nEND:VCALENDAR",
+    )
+
+    def fetch(url, timeout=None):
+        if url.endswith("/ical/gardens.ics"):
+            return 200, odd
+        return 200, REAL_ICS if url.endswith(".ics") else REAL_PAGE
+
+    assert ["gardens" in f for f in run_checks("x", fetch, lambda host: 90)] == [True]
 
 
 def test_run_checks_passes_on_a_fully_healthy_site():
