@@ -151,4 +151,4 @@ def test_no_booked_day_shows_a_price(used_page, view):
 
 
 def test_the_form_returns_to_the_page_it_was_sent_from(used_page):
-    assert used_page["formNext"].endswith("/preview/?sent=1#contact")
+    assert used_page["formNext"] == used_page["page"] + "?sent=1#contact"

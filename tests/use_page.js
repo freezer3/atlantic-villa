@@ -48,13 +48,13 @@ const usePage = async () => {
   const views = { 'no tab clicked': await readCalendar('whole') };
   for (const view of ['cliffs', 'gardens', 'whole']) views[view] = await lookAt(view);
   document.querySelector('.inquiry-form').dispatchEvent(new Event('submit', { cancelable: true }));
-  return { views, formNext: document.getElementById('form-next').value };
+  return { views, page: location.href, formNext: document.getElementById('form-next').value };
 };
 
 usePage()
   .catch((error) => {
     pageErrors.push(String(error));
-    return { views: {}, formNext: '' };
+    return { views: {}, page: location.href, formNext: '' };
   })
   .then((seen) =>
     fetch('/report', { method: 'POST', body: JSON.stringify({ ...seen, errors: pageErrors }) })
