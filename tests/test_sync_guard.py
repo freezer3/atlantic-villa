@@ -65,6 +65,18 @@ def test_past_timed_entries_are_not_future():
     assert future(parse_events(timed), dt.date(2026, 2, 1)) == {}  # same-day: no night
 
 
+@pytest.mark.parametrize("form", [";VALUE=DATE:{}", ":{}T150000Z", ":{}T150000"])
+def test_only_the_checkout_day_decides_if_a_stay_is_ahead(form):
+    stay = (
+        "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:stay\r\n"
+        f"DTSTART{form.format('20260301')}\r\nDTEND{form.format('20260305')}\r\n"
+        "END:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
+    assert future(parse_events(stay), dt.date(2026, 3, 4)).keys() == {"stay"}
+    assert future(parse_events(stay), dt.date(2026, 3, 5)) == {}
+    assert future(parse_events(stay), dt.date(2026, 11, 7)) == {}
+
+
 def test_new_stay_during_a_hold_does_not_release_it():
     later = dt.date(2026, 1, 4)  # e4, e5 ahead; both deleted, one new stay added
     replaced = _feed(3).replace(
