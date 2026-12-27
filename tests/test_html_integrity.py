@@ -214,6 +214,16 @@ def test_srcset_files_exist_with_the_stated_width(soup: BeautifulSoup):
     assert not wrong, f"srcset width differs from the file: {wrong}"
 
 
+def test_gallery_photos_have_a_small_copy(soup: BeautifulSoup):
+    """Without one a tile a few hundred pixels wide downloads the full photo."""
+    imgs = soup.select("[data-gallery] .tile img")
+    assert imgs
+    missing = [
+        i["src"] for i in imgs if "-480.webp 480w" not in " ".join(i.get("srcset", "").split())
+    ]
+    assert not missing, f"gallery photos without a 480 px copy: {missing}"
+
+
 def test_local_video_and_poster_exist_on_disk(soup: BeautifulSoup):
     missing: list[str] = []
     for video in soup.find_all("video"):
