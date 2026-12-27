@@ -36,16 +36,20 @@ const tile = (name, loaded = '') =>
   });
 
 function open(tiles, { boxWidth, dpr }) {
-  const lbImg = element({ clientWidth: boxWidth, src: '' });
+  const lbImg = element({ src: '', boxWidth });
   const parts = new Map([['img', lbImg]]);
   const lb = element();
+  // As in a browser: no size while the lightbox is display:none.
+  Object.defineProperty(lbImg, 'clientWidth', {
+    get: () => (lb.classList.contains('open') ? lbImg.boxWidth : 0),
+  });
   lb.querySelector = (s) => parts.get(s) || parts.set(s, element()).get(s);
   const gallery = { dataset: { gallery: 'all' }, querySelectorAll: () => tiles };
-  const window = element({ devicePixelRatio: dpr });
+  const window = element({ devicePixelRatio: dpr, visualViewport: element({ scale: 1 }) });
   const pending = [];
   class Image {
     set src(url) {
-      pending.push({ url, load: () => this.onload() });
+      pending.push({ url, load: () => this.onload(), fail: () => this.onerror() });
     }
   }
   const document = {
@@ -95,7 +99,7 @@ assert.strictEqual(box.lbImg.src, 'a-1800.webp');
 
 // Rotation or fullscreen makes the photo larger: sharpen then. A smaller late file never wins.
 box = open([tile('a', 'a.webp')], phone);
-box.lbImg.clientWidth = 800;
+box.lbImg.boxWidth = 800;
 box.window.listeners.resize();
 assert.strictEqual(box.pending[0].url, 'a-1800.webp');
 box.press('.lightbox-zoom');
@@ -108,3 +112,26 @@ box = open([tile('a', 'a.webp'), tile('b', 'b.webp')], { boxWidth: 900, dpr: 2 }
 box.press('.lightbox-next');
 box.pending[0].load();
 assert.strictEqual(box.lbImg.src, 'b.webp');
+
+// A pinch on a phone fetches a bigger file once, and again after a failed download.
+box = open([tile('a', 'a.webp')], phone);
+box.window.visualViewport.scale = 3;
+box.window.visualViewport.listeners.resize();
+box.window.visualViewport.listeners.resize();
+assert.deepStrictEqual(
+  box.pending.map((p) => p.url),
+  ['a-1800.webp'],
+);
+box.pending[0].fail();
+assert.strictEqual(box.lbImg.src, 'a.webp');
+box.window.visualViewport.listeners.resize();
+box.pending[1].load();
+assert.strictEqual(box.lbImg.src, 'a-1800.webp');
+
+// A copy that fails to load gives way to the original, and that failing too ends it.
+box = open([tile('a', 'a.webp')], phone);
+box.lbImg.listeners.error();
+assert.strictEqual(box.lbImg.src, 'a.JPG');
+box.lbImg.src = 'broken';
+box.lbImg.listeners.error();
+assert.strictEqual(box.lbImg.src, 'broken');

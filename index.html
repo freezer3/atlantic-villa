@@ -3972,6 +3972,7 @@
         // The tile's WebP copies fill most screens. A bigger file (in the end the original)
         // is fetched only for a photo shown at over 1.25x the copy's pixels, or zoomed.
         let shownWidth = 0; // pixel width of the file lbImg was last given
+        let askedWidth = 0; // same, for the biggest file requested so far
         function sources(tile) {
           const copies = (tile.getAttribute('srcset') || '')
             .split(',')
@@ -3984,7 +3985,8 @@
         }
         // The smallest file with enough pixels for the size the photo has on screen now.
         function enough(tile) {
-          const onScreen = lbImg.clientWidth * window.devicePixelRatio;
+          const pinch = window.visualViewport ? window.visualViewport.scale : 1;
+          const onScreen = lbImg.clientWidth * window.devicePixelRatio * pinch;
           const need = lbImg.classList.contains('zoomed')
             ? Infinity
             : 0.8 * Math.min(onScreen, tile.getAttribute('width') || Infinity);
@@ -3993,8 +3995,13 @@
         function sharpen() {
           const tile = currentTiles[currentIndex];
           const better = enough(tile);
-          if (better.width <= shownWidth) return;
+          if (better.width <= askedWidth) return;
+          askedWidth = better.width;
           const loader = new Image();
+          loader.onerror = () => {
+            // The next zoom or resize may ask again.
+            if (currentTiles[currentIndex] === tile) askedWidth = shownWidth;
+          };
           loader.onload = () => {
             // Arriving late, it must not replace another photo or an even bigger file.
             if (currentTiles[currentIndex] !== tile || better.width <= shownWidth) return;
@@ -4016,10 +4023,16 @@
             all.find((s) => new URL(s.url, location.href).href === tile.currentSrc) || enough(tile);
           // Nothing loaded and no copy is big enough: the biggest copy until the original is in.
           if (first.width === Infinity && all.length > 1) first = all[all.length - 2];
-          shownWidth = first.width;
+          shownWidth = askedWidth = first.width;
           lbImg.src = first.url;
           sharpen();
         }
+        // A copy that fails to load must not leave the lightbox empty.
+        lbImg.addEventListener('error', () => {
+          if (!currentTiles.length || shownWidth === Infinity) return;
+          shownWidth = askedWidth = Infinity;
+          lbImg.src = currentTiles[currentIndex].src;
+        });
         function open(tiles, index, galleryName) {
           currentTiles = tiles;
           currentIndex = index;
@@ -4094,10 +4107,12 @@
         }
         document.addEventListener('fullscreenchange', onFullscreenChange);
         document.addEventListener('webkitfullscreenchange', onFullscreenChange);
-        // Rotation, fullscreen or a bigger window can make the photo larger.
-        window.addEventListener('resize', () => {
+        // Rotation, fullscreen, a bigger window or a pinch can make the photo larger.
+        const onResize = () => {
           if (lb.classList.contains('open')) sharpen();
-        });
+        };
+        window.addEventListener('resize', onResize);
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
         lb.addEventListener('click', (e) => {
           if (e.target === lb) {
             close();
