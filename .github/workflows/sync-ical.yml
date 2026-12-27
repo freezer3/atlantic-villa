@@ -198,7 +198,8 @@ jobs:
             echo "No changes."
           else
             git commit -m "chore: sync iCal feeds [skip ci]"
-            git push
+            # lang-pages.yml pushes to main too, and only to its own folders.
+            git push || { git pull --rebase origin main && git push; }
           fi
 
       - name: Email alert on blocked wipe

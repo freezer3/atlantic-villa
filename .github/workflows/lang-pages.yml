@@ -1,0 +1,46 @@
+name: Language pages
+
+# Writes /pl/ and /es/ again after index.html changes. Apart from sync-ical.yml, so a page
+# that cannot be built never turns the calendars red or hides their alert.
+
+on:
+  push:
+    branches: [main]
+    paths: [index.html, scripts/build_lang_pages.py]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lang-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Build, commit and push if changed
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The calendar sync pushes to main too: start again from its commit when it was first.
+          for attempt in 1 2 3; do
+            python3 scripts/build_lang_pages.py
+            git add pl/ es/
+            if git diff --cached --quiet; then
+              echo "No changes."
+              exit 0
+            fi
+            git commit -m "chore: rebuild /pl/ and /es/ from index.html [skip ci]"
+            if git push; then exit 0; fi
+            git fetch origin main
+            git reset --hard origin/main
+          done
+          exit 1

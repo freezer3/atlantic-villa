@@ -7,9 +7,15 @@
       (function () {
         var SUPPORTED = ['en', 'pl', 'es'];
         var DEFAULT_LANG = 'en';
-        var stored = null;
+        // Set on /pl/ and /es/, which hold one language (scripts/build_lang_pages.py).
+        // Their EN link brings the choice in the address: a new tab or a browser
+        // without storage has no other way to know it.
+        var stored =
+          document.documentElement.getAttribute('data-page-lang') ||
+          new URLSearchParams(location.search).get('lang');
         try {
-          stored = localStorage.getItem('villa-atlantic-lang');
+          if (SUPPORTED.indexOf(stored) === -1)
+            stored = localStorage.getItem('villa-atlantic-lang');
         } catch (e) {}
         var lang;
         if (stored && SUPPORTED.indexOf(stored) !== -1) {
@@ -120,6 +126,10 @@
     <meta property="og:url" content="https://atlanticvilla.net/" />
     <meta property="og:image" content="https://atlanticvilla.net/images/hero-poster.jpg" />
     <link rel="canonical" href="https://atlanticvilla.net/" />
+    <link rel="alternate" hreflang="en" href="https://atlanticvilla.net/" />
+    <link rel="alternate" hreflang="pl" href="https://atlanticvilla.net/pl/" />
+    <link rel="alternate" hreflang="es" href="https://atlanticvilla.net/es/" />
+    <link rel="alternate" hreflang="x-default" href="https://atlanticvilla.net/" />
     <!-- Facts for search engines, each one also written on the page. LodgingBusiness and not
          VacationRental: Google takes that type only from sites connected to its Hotel Center. -->
     <script type="application/ld+json">
@@ -311,11 +321,11 @@
         align-items: center;
         font-size: 0.92rem;
       }
-      .nav-links a {
+      .nav-links > a {
         color: var(--text-muted);
         font-weight: 500;
       }
-      .nav-links a:hover {
+      .nav-links > a:hover {
         color: var(--ocean);
       }
       .lang-switch {
@@ -326,23 +336,19 @@
         padding: 2px;
         font-size: 0.82rem;
       }
-      .lang-switch button {
-        background: transparent;
-        border: none;
-        cursor: pointer;
+      .lang-switch a {
         padding: 5px 12px;
         border-radius: 999px;
-        font-family: inherit;
         font-weight: 600;
         color: var(--text-muted);
         letter-spacing: 0.04em;
       }
-      .lang-switch button.active {
+      .lang-switch a.active {
         background: var(--ocean);
         color: white;
       }
       @media (max-width: 720px) {
-        .nav-links a:not(.nav-cta) {
+        .nav-links > a:not(.nav-cta) {
           display: none;
         }
       }
@@ -1593,9 +1599,9 @@
             >Disponibilidad</a
           >
           <div class="lang-switch">
-            <button type="button" data-set-lang="pl">PL</button>
-            <button type="button" data-set-lang="en">EN</button>
-            <button type="button" data-set-lang="es">ES</button>
+            <a href="pl/" data-set-lang="pl" hreflang="pl">PL</a>
+            <a href="./?lang=en" data-set-lang="en" hreflang="en">EN</a>
+            <a href="es/" data-set-lang="es" hreflang="es">ES</a>
           </div>
           <a
             href="#contact"
@@ -3584,15 +3590,23 @@
         if (el) el.setAttribute('aria-label', label);
       }
 
+      const PAGE_LANG = document.documentElement.dataset.pageLang;
+
+      function rememberLang(l) {
+        try {
+          localStorage.setItem('villa-atlantic-lang', l);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
       function setLang(l) {
         const m = I18N_META[l] || I18N_META[DEFAULT_LANG];
         SUPPORTED.forEach((x) => document.documentElement.classList.remove('lang-' + x));
         document.documentElement.classList.add('lang-' + l);
         document.documentElement.lang = l;
-        try {
-          localStorage.setItem('villa-atlantic-lang', l);
-        } catch (e) {}
-        document.querySelectorAll('.lang-switch button').forEach((b) => {
+        document.querySelectorAll('.lang-switch a').forEach((b) => {
           b.classList.toggle('active', b.dataset.setLang === l);
         });
         // Pricing table data-label attributes (mobile stacked headers).
@@ -3627,22 +3641,24 @@
         }
       }
 
-      // Bootstrap: pick stored/browser lang, apply it, wire the switch buttons.
+      // Bootstrap: apply the language the <head> script picked, wire the switch links.
       (function () {
-        let stored = null;
-        try {
-          stored = localStorage.getItem('villa-atlantic-lang');
-        } catch (e) {}
-        let lang;
-        if (stored && SUPPORTED.includes(stored)) {
-          lang = stored;
-        } else {
-          const browser = (navigator.language || '').slice(0, 2).toLowerCase();
-          lang = SUPPORTED.includes(browser) ? browser : DEFAULT_LANG;
-        }
+        const address = new URL(location.href);
+        const lang = document.documentElement.lang;
         setLang(lang);
-        document.querySelectorAll('.lang-switch button').forEach((btn) => {
-          btn.addEventListener('click', () => setLang(btn.dataset.setLang));
+        // Without storage the address stays the only place that knows the choice.
+        if (!PAGE_LANG && address.searchParams.get('lang') === lang && rememberLang(lang)) {
+          address.searchParams.delete('lang');
+          history.replaceState(null, '', address);
+        }
+        document.querySelectorAll('.lang-switch a').forEach((link) => {
+          link.addEventListener('click', (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return; // a new tab or window
+            rememberLang(link.dataset.setLang);
+            if (PAGE_LANG && PAGE_LANG !== link.dataset.setLang) return; // another page
+            event.preventDefault();
+            setLang(link.dataset.setLang);
+          });
         });
       })();
 
@@ -4525,7 +4541,7 @@
           });
 
         // language_switch — capture phase so we read `from` before existing handler swaps it
-        document.querySelectorAll('.lang-switch button[data-set-lang]').forEach(function (btn) {
+        document.querySelectorAll('.lang-switch a[data-set-lang]').forEach(function (btn) {
           btn.addEventListener(
             'click',
             function () {

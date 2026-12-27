@@ -26,6 +26,7 @@ on:
     workflows:
       - Uptime canary
       - Sync iCal feeds
+      - Language pages
       # GitHub reports two spellings for the generated Pages workflow: the
       # workflows API calls it pages-build-deployment, a run object calls it
       # "pages build and deployment". A name that matches nothing is ignored, a

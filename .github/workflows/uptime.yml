@@ -50,7 +50,7 @@ jobs:
     # A hung run must not hold the concurrency group (default 360 min), but a run
     # killed here never alerts: GitHub calls it cancelled, which alert-router.yml
     # skips. An address that drops every packet costs 80 s per check (4 IPs x 20 s),
-    # 9 checks, twice, plus the 2 minute wait: about 26 min.
+    # 11 checks, twice, plus the 2 minute wait: about 31 min.
     timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
