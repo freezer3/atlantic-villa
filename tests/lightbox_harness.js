@@ -25,11 +25,11 @@ const element = (attributes = {}) => {
     ...attributes,
   };
 };
-const tile = (name, loaded = '') =>
+const tile = (name, loaded = '', width = '1800') =>
   element({
     src: `${name}.JPG`,
     srcset: `${name}.webp 1200w, ${name}-1800.webp 1800w`,
-    width: '1800',
+    width,
     height: '1350',
     currentSrc: loaded && `https://x.test/${loaded}`,
     parentElement: element(),
@@ -135,3 +135,8 @@ assert.strictEqual(box.lbImg.src, 'a.JPG');
 box.lbImg.src = 'broken';
 box.lbImg.listeners.error();
 assert.strictEqual(box.lbImg.src, 'broken');
+
+// Tile not loaded and no copy big enough: the biggest copy shows until the original is in.
+box = open([tile('a', '', '3600')], { boxWidth: 1800, dpr: 2 });
+assert.strictEqual(box.lbImg.src, 'a-1800.webp');
+assert.strictEqual(box.pending[0].url, 'a.JPG');
