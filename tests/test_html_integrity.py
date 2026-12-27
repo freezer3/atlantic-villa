@@ -367,3 +367,6 @@ def test_no_third_party_stylesheet_blocks_the_first_paint(soup: BeautifulSoup):
         if link.get("media") != "print" or "this.media = 'all'" not in link.get("onload", "")
     ]
     assert not blocking, f"render-blocking third-party stylesheet in <head>: {blocking}"
+    # The onload needs JavaScript; without it the same stylesheet comes from <noscript>.
+    without_js = {link["href"] for link in soup.select("head noscript link[rel=stylesheet]")}
+    assert {link["href"] for link in links} == without_js
