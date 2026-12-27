@@ -87,6 +87,11 @@ class _Site(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def end_headers(self):
+        """As on the live site; without it Chrome caches by how old the files are."""
+        self.send_header("Cache-Control", "max-age=600")
+        super().end_headers()
+
     def log_message(self, *_args):
         pass
 
