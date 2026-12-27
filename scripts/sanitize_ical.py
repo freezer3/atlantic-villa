@@ -6,8 +6,8 @@ publicly from the villa website.
 
 Three jobs:
 
-1. **Privacy**: keep only the minimum properties needed for FullCalendar to
-   render a block (DTSTART, DTEND, UID, RRULE, EXDATE, RECURRENCE-ID). Drop
+1. **Privacy**: keep only the minimum properties the site's calendar needs to
+   show a block (DTSTART, DTEND, UID, RRULE, EXDATE, RECURRENCE-ID). Drop
    SUMMARY, DESCRIPTION, LOCATION, ATTENDEE, ORGANIZER, anything else —
    then overwrite SUMMARY with the literal "Booked" so no guest detail
    ever reaches the public ICS file.

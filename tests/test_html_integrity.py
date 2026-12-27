@@ -250,39 +250,7 @@ def test_ical_constants_not_default_placeholders(html_text: str):
 
 
 # ---------------------------------------------------------------------------
-# HTTPS + integrity on third-party scripts we load by URL.
-# (Catches a mistyped CDN URL like what caused the ical.js peer-dep regression
-# — a fresh test_ical_constants doesn't cover that class of problem.)
-# ---------------------------------------------------------------------------
-
-
-def test_third_party_scripts_use_https(html_text: str):
-    """Scan JS source for http:// (not https) in loadScript / loadStyle
-    arguments so we fail fast on a mixed-content regression."""
-    insecure = re.findall(
-        r"loadScript\(\s*'http://[^']+'",
-        html_text,
-    )
-    insecure += re.findall(r"loadStyle\(\s*'http://[^']+'", html_text)
-    assert not insecure, f"insecure http:// CDN in loadScript/Style: {insecure}"
-
-
-def test_ical_js_peer_dep_is_loaded_before_icalendar_plugin(html_text: str):
-    """Regression guard for the silent FullCalendar bug: the
-    @fullcalendar/icalendar plugin needs ical.js to be loaded first.
-    Find the order of these two script URLs in loadFullCalendar()."""
-    ical_js_pos = html_text.find("ical.js@")
-    plugin_pos = html_text.find("@fullcalendar/icalendar@")
-    assert ical_js_pos != -1, "ical.js peer dep not loaded anywhere"
-    assert plugin_pos != -1, "@fullcalendar/icalendar not loaded anywhere"
-    assert ical_js_pos < plugin_pos, (
-        "ical.js must be loaded BEFORE @fullcalendar/icalendar — "
-        "otherwise the plugin silently drops all format:'ics' sources"
-    )
-
-
-# ---------------------------------------------------------------------------
-# Spanish (ES) language support: pricing labels, calendar locale packs, and the
+# Spanish (ES) language support: pricing labels and the
 # SUPPORTED constants in both the head pre-paint script and the main script.
 # ---------------------------------------------------------------------------
 
@@ -299,24 +267,6 @@ def test_pricing_data_labels_trilingual(soup: BeautifulSoup):
         if not c.get("data-label-pl") or not c.get("data-label-es")
     ]
     assert not offenders, f"pricing cells missing data-label-pl/es: {offenders}"
-
-
-def test_fullcalendar_locale_packs_loaded(html_text: str):
-    """The pl + es month/weekday/button text comes from FullCalendar locale
-    packs that ship separately from the global bundle. They MUST be loaded from
-    @fullcalendar/core (the intuitive fullcalendar@6.1.15/locales/* path 404s,
-    which silently leaves the calendar English-only)."""
-    for lang in ("pl", "es"):
-        url = f"@fullcalendar/core@6.1.15/locales/{lang}.global.min.js"
-        assert url in html_text, f"missing FullCalendar locale pack: {url}"
-    # Negative guard against the 404 CDN path that ships no locales. Matched in
-    # its `npm/<pkg>` URL form so it pins the actual loadScript footgun without
-    # tripping on the @fullcalendar/core URL or an explanatory code comment
-    # (the good path is `npm/@fullcalendar/core@...`, never `npm/fullcalendar@...`).
-    assert "npm/fullcalendar@6.1.15/locales/" not in html_text, (
-        "fullcalendar@6.1.15/locales/* returns 404 and ships no locale packs — "
-        "use @fullcalendar/core@6.1.15/locales/* instead"
-    )
 
 
 def test_supported_langs_include_es(html_text: str):

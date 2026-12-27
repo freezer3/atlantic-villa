@@ -141,7 +141,7 @@ Otwórz `index.html` w edytorze tekstu (VS Code, Notepad++, TextEdit). Strona ma
 
 Każdy widoczny tekst ma trzy wersje rodzeństwa (`en` → `pl` → `es`) w tym samym rodzicu. Edytując treść, zmień wszystkie trzy. Test `tests/test_html_integrity.py` pilnuje, żeby liczba `en`/`pl`/`es` była równa pod każdym rodzicem.
 
-Teksty, których nie da się zrobić rodzeństwem `data-lang` (tytuł strony, meta/OG, temat e-maila formularza, etykiety lightboxa, słowo „Booked" w kalendarzu) siedzą w słowniku `I18N_META` w `<script>` — tam też trzy języki.
+Teksty, których nie da się zrobić rodzeństwem `data-lang` (tytuł strony, meta/OG, temat e-maila formularza, etykiety lightboxa, etykiety strzałek kalendarza) siedzą w słowniku `I18N_META` w `<script>` — tam też trzy języki.
 
 Zmień tekst, zapisz, wgraj zmiany na serwer (patrz: deploy).
 
@@ -149,7 +149,7 @@ Zmień tekst, zapisz, wgraj zmiany na serwer (patrz: deploy).
 
 `atlanticvilla.net/pl/` i `atlanticvilla.net/es/` to ta sama strona w jednym języku, żeby Google mógł pokazać polską wersję Polakom, a hiszpańską Hiszpanom. **Nie edytuj `pl/index.html` ani `es/index.html`**: `scripts/build_lang_pages.py` robi je z `index.html`, a "Language pages" uruchamia go po każdej zmianie `index.html` na `main`. Tytuł i opisy po angielsku są w dwóch miejscach: w `<head>` i w `I18N_META`. Zmień oba naraz, inaczej testy i "Language pages" zgłoszą błąd.
 
-> **Uwaga (kalendarz, lokalizacja miesięcy):** nazwy miesięcy/dni i przyciski FullCalendar biorą się z paczek lokalizacji ładowanych osobno. **Muszą** pochodzić z `@fullcalendar/core@6.1.15/locales/<lang>.global.min.js` — ścieżka `fullcalendar@6.1.15/locales/*` (bez `@fullcalendar/core`) zwraca **404** i kalendarz zostaje po angielsku.
+> **Uwaga (kalendarz):** siatkę miesiąca rysuje skrypt w `index.html` (sekcja `CALENDAR`), bez bibliotek. Nazwy miesięcy i dni daje przeglądarka (`Intl`) w języku strony. Dopóki `ical/cliffs.ics` i `ical/gardens.ics` nie są wczytane, dni są szare i bez cen, a po błędzie jest komunikat z linkiem do kontaktu i przyciskiem ponowienia. Tak samo, gdy w kalendarzu jest wpis, którego skrypt nie rozumie. Wpisy powtarzalne działają tylko proste: co N dni, tygodni, miesięcy lub lat od daty początku (nie „w piątki i soboty", nie „w pierwszy piątek miesiąca"). Pilnuje tego `tests/test_calendar.py`.
 
 ---
 
