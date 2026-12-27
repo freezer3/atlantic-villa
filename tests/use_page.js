@@ -1,0 +1,52 @@
+const pageErrors = [];
+window.addEventListener('error', (event) => {
+  if (event.message) pageErrors.push(event.message);
+});
+window.addEventListener('unhandledrejection', (event) => pageErrors.push(String(event.reason)));
+
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const daysOf = (selector) =>
+  [...document.querySelectorAll('#calendar .fc-daygrid-day:not(.fc-day-other)' + selector)].map(
+    (cell) => cell.dataset.date
+  );
+const appears = async (selector) => {
+  for (let tries = 0; tries < 200; tries++) {
+    if (document.querySelector(selector)) return;
+    await pause(100);
+  }
+  pageErrors.push(selector + ' never appeared');
+};
+
+const lookAt = async (view) => {
+  document.querySelector(`.cal-tab[data-cal-view="${view}"]`).click();
+  await appears('#calendar .booked-full');
+  await pause(300);
+  const wrongPrices = [...document.querySelectorAll('#calendar .fc-daygrid-day[data-date]')]
+    .filter((cell) => !cell.matches('.booked-full, .booked-partial'))
+    .map((cell) => {
+      const date = new Date(cell.dataset.date + 'T00:00:00');
+      const shown = cell.querySelector('.price-overlay')?.textContent;
+      const right = '€' + pricing[view][seasonFor(date)];
+      return shown === right ? null : `${cell.dataset.date}: ${shown}, not ${right}`;
+    })
+    .filter(Boolean);
+  return { full: daysOf('.booked-full'), partial: daysOf('.booked-partial'), wrongPrices };
+};
+
+const usePage = async () => {
+  await appears('#calendar .fc-next-button');
+  document.querySelector('#calendar .fc-next-button')?.click();
+  const views = {};
+  for (const view of ['cliffs', 'gardens', 'whole']) views[view] = await lookAt(view);
+  document.querySelector('.inquiry-form').dispatchEvent(new Event('submit', { cancelable: true }));
+  return { views, formNext: document.getElementById('form-next').value };
+};
+
+usePage()
+  .catch((error) => {
+    pageErrors.push(String(error));
+    return { views: {}, formNext: '' };
+  })
+  .then((seen) =>
+    fetch('/report', { method: 'POST', body: JSON.stringify({ ...seen, errors: pageErrors }) })
+  );

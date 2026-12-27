@@ -1,0 +1,139 @@
+"""Opens the site in headless Chrome, under a subpath like a preview, and uses it.
+
+The feeds are fixed ones with one stay per apartment next month, so the outcome
+does not depend on the real bookings. Chrome reaches only this server and the CDN
+FullCalendar comes from.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import functools
+import http.server
+import json
+import os
+import pathlib
+import queue
+import shutil
+import subprocess
+import threading
+
+import pytest
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+CHROME = shutil.which("google-chrome") or (
+    MAC_CHROME if pathlib.Path(MAC_CHROME).exists() else None
+)
+NEXT_MONTH = (dt.date.today().replace(day=1) + dt.timedelta(days=32)).replace(day=1)
+STAYS = {"cliffs": (10, 13), "gardens": (12, 15)}
+USE_PAGE = (pathlib.Path(__file__).parent / "use_page.js").read_text(encoding="utf-8")
+
+
+def _feed(apartment: str) -> str:
+    start, end = (NEXT_MONTH.replace(day=day) for day in STAYS[apartment])
+    return (
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:test\r\nBEGIN:VEVENT\r\n"
+        f"UID:{apartment}@example.com\r\nDTSTAMP:20260101T000000Z\r\nSUMMARY:Reserved\r\n"
+        f"DTSTART;VALUE=DATE:{start:%Y%m%d}\r\nDTEND;VALUE=DATE:{end:%Y%m%d}\r\n"
+        "END:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
+
+
+class _Site(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, report: queue.Queue, **kwargs):
+        self.report = report
+        super().__init__(*args, directory=str(REPO_ROOT), **kwargs)
+
+    def do_GET(self):
+        path = self.path.partition("?")[0].removeprefix("/preview")
+        if path == "/":
+            page = (REPO_ROOT / "index.html").read_text(encoding="utf-8")
+            return self._answer(
+                "text/html", page.replace("</body>", f"<script>{USE_PAGE}</script></body>")
+            )
+        for apartment in STAYS:
+            if path == f"/ical/{apartment}.ics":
+                return self._answer("text/calendar", _feed(apartment))
+        self.path = path
+        return super().do_GET()
+
+    def do_POST(self):
+        self.report.put(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self._answer("text/plain", "")
+
+    def _answer(self, content_type: str, text: str):
+        body = text.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", f"{content_type}; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+
+@pytest.fixture(scope="module")
+def used_page(tmp_path_factory) -> dict:
+    if not CHROME:
+        assert not os.environ.get("CI"), "the CI runner has no Google Chrome"
+        pytest.skip("needs Google Chrome")
+    report: queue.Queue = queue.Queue()
+    server = http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(_Site, report=report)
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    chrome = subprocess.Popen(
+        [
+            CHROME,
+            "--headless=new",
+            "--no-first-run",
+            "--mute-audio",
+            "--use-mock-keychain",
+            f"--user-data-dir={tmp_path_factory.mktemp('chrome')}",
+            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE cdn.jsdelivr.net",
+            f"http://127.0.0.1:{server.server_port}/preview/#calendar-section",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        return report.get(timeout=60)
+    except queue.Empty:
+        pytest.fail("the page did not finish in 60 s")
+    finally:
+        chrome.terminate()
+        chrome.wait(timeout=20)
+        server.shutdown()
+
+
+def _days(*numbers: int) -> list[str]:
+    return [f"{NEXT_MONTH:%Y-%m}-{day:02d}" for day in numbers]
+
+
+def test_page_runs_without_script_errors(used_page):
+    assert used_page["errors"] == []
+
+
+@pytest.mark.parametrize(
+    ("view", "full", "partial"),
+    [
+        ("cliffs", _days(10, 11, 12), []),
+        ("gardens", _days(12, 13, 14), []),
+        ("whole", _days(12), _days(10, 11, 13, 14)),
+    ],
+)
+def test_booked_days_of_each_tab(used_page, view, full, partial):
+    """The checkout day stays free."""
+    assert used_page["views"][view]["full"] == full
+    assert used_page["views"][view]["partial"] == partial
+
+
+@pytest.mark.parametrize("view", ["cliffs", "gardens", "whole"])
+def test_every_free_day_shows_the_price_of_its_tab(used_page, view):
+    assert used_page["views"][view]["wrongPrices"] == []
+
+
+def test_the_form_returns_to_the_page_it_was_sent_from(used_page):
+    assert used_page["formNext"].endswith("/preview/?sent=1#contact")
