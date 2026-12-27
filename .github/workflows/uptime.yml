@@ -1,6 +1,6 @@
 name: Uptime canary
 
-# Fetches the LIVE site every 15 minutes and, when the outage is caused by the
+# Fetches the LIVE site about every 15 minutes and, when the outage is caused by the
 # repo's own GitHub Pages configuration, puts that configuration back without a
 # human. On 2026-08-02 the Pages site was disabled in repo settings: DNS, TLS,
 # the sanitiser, the hourly sync and every workflow stayed green while the site
@@ -14,7 +14,14 @@ name: Uptime canary
 # issue is first filed, and the issue closes itself once the site is healthy
 # again.
 
+# The clock is the end of every "Sync iCal feeds" run, which a Cloudflare Worker
+# starts every 15 minutes (trigger/). The cron is only the fallback: GitHub fired
+# it a median 7 h apart.
+
 on:
+  workflow_run:
+    workflows: [Sync iCal feeds] # any conclusion: a red sync says nothing about the site
+    types: [completed]
   schedule:
     - cron: '*/15 * * * *'
   workflow_dispatch:
@@ -23,6 +30,13 @@ permissions:
   contents: read
   pages: write # lets GITHUB_TOKEN restore a wiped Pages config unattended
   issues: write # the alert channel
+
+# Two runs at once could both find no open issue and file two. A running check is
+# never cancelled by a newer one, so a repair is not cut short; only a
+# still-waiting run can be replaced.
+concurrency:
+  group: uptime
+  cancel-in-progress: false
 
 defaults:
   run:
@@ -33,6 +47,11 @@ defaults:
 jobs:
   canary:
     runs-on: ubuntu-latest
+    # A hung run must not hold the concurrency group (default 360 min), but a run
+    # killed here never alerts: GitHub calls it cancelled, which alert-router.yml
+    # skips. An address that drops every packet costs 80 s per check (4 IPs x 20 s),
+    # 9 checks, twice, plus the 2 minute wait: about 26 min.
+    timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
