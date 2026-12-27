@@ -4481,7 +4481,7 @@
           lbImg.classList.remove('zoomed');
         }
         // The tile's WebP copies fill most screens. A bigger file (in the end the original)
-        // is fetched only for a photo shown at over 1.25x the copy's pixels, or zoomed.
+        // is fetched only for a photo shown at over 1.18x the copy's pixels, or zoomed.
         let shownWidth = 0; // pixel width of the file lbImg was last given
         let askedWidth = 0; // same, for the biggest file requested so far
         function sources(tile) {
@@ -4500,7 +4500,7 @@
           const onScreen = lbImg.clientWidth * window.devicePixelRatio * pinch;
           const need = lbImg.classList.contains('zoomed')
             ? Infinity
-            : 0.8 * Math.min(onScreen, tile.getAttribute('width') || Infinity);
+            : 0.85 * Math.min(onScreen, tile.getAttribute('width') || Infinity);
           return sources(tile).find((source) => source.width >= need);
         }
         function sharpen() {
