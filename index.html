@@ -4484,6 +4484,9 @@
         // is fetched only for a photo shown at over 1.18x the copy's pixels, or zoomed.
         let shownWidth = 0; // pixel width of the file lbImg was last given
         let askedWidth = 0; // same, for the biggest file requested so far
+        const fetched = new Set(); // files loaded for the lightbox, shown at once next time
+        const isLoaded = (tile, source) =>
+          fetched.has(source.url) || new URL(source.url, location.href).href === tile.currentSrc;
         function sources(tile) {
           const copies = (tile.getAttribute('srcset') || '')
             .split(',')
@@ -4514,6 +4517,7 @@
             if (currentTiles[currentIndex] === tile) askedWidth = shownWidth;
           };
           loader.onload = () => {
+            fetched.add(better.url);
             // Arriving late, it must not replace another photo or an even bigger file.
             if (currentTiles[currentIndex] !== tile || better.width <= shownWidth) return;
             shownWidth = better.width;
@@ -4521,7 +4525,17 @@
           };
           loader.src = better.url;
         }
-        // Show the copy the tile has already loaded (else the right one) at once, then sharpen.
+        // The next photo opens sharp. Not for an original: too big to fetch on a guess.
+        function preloadNext() {
+          if (currentTiles.length < 2) return;
+          const tile = currentTiles[(currentIndex + 1) % currentTiles.length];
+          const copy = enough(tile);
+          if (copy.width === Infinity || isLoaded(tile, copy)) return;
+          const loader = new Image();
+          loader.onload = () => fetched.add(copy.url);
+          loader.src = copy.url;
+        }
+        // Show the biggest file already loaded (else the right one) at once, then sharpen.
         function show() {
           const tile = currentTiles[currentIndex];
           resetZoom();
@@ -4530,13 +4544,13 @@
           const ratio = width / tile.getAttribute('height');
           lbImg.style.width = width ? `min(100%, ${width}px, ${88 * ratio}vh)` : '';
           const all = sources(tile);
-          let first =
-            all.find((s) => new URL(s.url, location.href).href === tile.currentSrc) || enough(tile);
+          let first = all.filter((source) => isLoaded(tile, source)).pop() || enough(tile);
           // Nothing loaded and no copy is big enough: the biggest copy until the original is in.
           if (first.width === Infinity && all.length > 1) first = all[all.length - 2];
           shownWidth = askedWidth = first.width;
           lbImg.src = first.url;
           sharpen();
+          preloadNext();
         }
         // A copy that fails to load must not leave the lightbox empty.
         lbImg.addEventListener('error', () => {

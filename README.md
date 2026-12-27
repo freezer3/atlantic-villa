@@ -198,7 +198,7 @@ atlantic-villa/
 │   │   └── downstairs/     ← zdjęcia Gardens
 │   ├── location/           ← mapa lokalizacji
 │   ├── surroundings/       ← plaża, miasto, góry, korty tenisowe
-│   └── tiles/              ← kopie WebP (`srcset`) do kafelków i lightboxa (`-480`, `-960`, 800-1800 px), oryginał dopiero gdy trzeba; podmieniasz zdjęcie: zrób nowe kopie pod tymi samymi nazwami, np. `magick foto.JPG -auto-orient png:- | cwebp -q 80 -m 6 -resize 480 0 -o images/tiles/foto-480.webp -- -` (przy profilu Display P3 dodaj `-profile sRGB.icc`), i popraw `width`, `height` i liczby `w`
+│   └── tiles/              ← kopie WebP (`srcset`) do kafelków i lightboxa (`-480`, `-960`, 800-1800 px), oryginał dopiero gdy trzeba; podmieniasz zdjęcie: zrób nowe kopie pod tymi samymi nazwami, np. `magick foto.JPG -auto-orient png:- | cwebp -q 80 -m 6 -resize 480 0 -o images/tiles/foto-480.webp -- -` (przy profilu Display P3 dodaj `-profile "/System/Library/ColorSync/Profiles/sRGB Profile.icc"`), i popraw `width`, `height` i liczby `w`
 └── videos/
     └── hero.mp4            ← wideo hero (15s, 1.7 MB)
 ```
