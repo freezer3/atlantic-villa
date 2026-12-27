@@ -736,16 +736,6 @@
         background: white;
         border-top: 1px solid var(--border);
       }
-      .remote-work-media-placeholder {
-        aspect-ratio: 4/3;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--text-dim);
-        font-size: 0.9rem;
-        padding: 20px;
-        text-align: center;
-      }
       /* AMENITIES grid */
       .amenities {
         background: var(--bg-warm);
@@ -2453,20 +2443,10 @@
               data-alt-en="Villa Atlantic internet speed test — Movistar WiFi 6, ~800 Mbps down / 450 Mbps up"
               data-alt-pl="Villa Atlantic — test prędkości internetu — Movistar WiFi 6, ~800 Mb/s pobieranie / 450 Mb/s wysyłanie"
               data-alt-es="Villa Atlantic — test de velocidad de internet — Movistar WiFi 6, ~800 Mbps de bajada / 450 Mbps de subida"
-              onerror="
-                this.style.display = 'none';
-                this.nextElementSibling.nextElementSibling.style.display = 'flex';
-              "
             />
             <div class="remote-work-media-caption">
               <span data-lang="pl">Test po WiFi z sypialni. W salonie 1 Gb/s po kablu.</span
               >
-            </div>
-            <div class="remote-work-media-placeholder" style="display: none">
-              <div>
-                <div style="font-size: 2rem; margin-bottom: 8px">📶</div>
-                <div data-lang="pl">Zrzut ekranu ze speedtestu wkrótce</div>
-              </div>
             </div>
           </div>
         </div>
@@ -3773,6 +3753,44 @@
           );
           navigator.serviceWorker.register('/sw.js').catch(() => {});
         });
+      // ─── PHOTOS LOST WITH THE CONNECTION ───────────────
+      // Browsers never ask again for a photo that failed: a few seconds without a connection
+      // would leave it missing until the page is reloaded.
+      (function () {
+        const isLost = (img) => img.complete && img.currentSrc && !img.naturalWidth;
+        let tries = 0;
+        let timer;
+        const askAgain = () => {
+          clearTimeout(timer);
+          timer = undefined;
+          if (document.hidden) return; // asked for when the guest is back
+          const lost = [...document.querySelectorAll('img[loading="lazy"]')].filter(isLost);
+          if (!lost.length) tries = 0;
+          lost.forEach((img) => (img.src = img.src));
+        };
+        // A phone changing networks may never say it was offline, so also by the clock:
+        // after 2, 4, 8 and 16 s, then every 32 s for as long as a photo fails.
+        const askLater = () => {
+          if (!timer) timer = setTimeout(askAgain, 2000 * 2 ** Math.min(tries++, 4));
+        };
+        const startOver = () => {
+          tries = 0;
+          askAgain();
+        };
+        const onLoad = (e) => {
+          if (e.target.loading !== 'lazy') return;
+          // A photo came through, so the lost ones can too.
+          clearTimeout(timer);
+          timer = undefined;
+          tries = 0;
+          askLater();
+        };
+        document.addEventListener('error', (e) => e.target.loading === 'lazy' && askLater(), true);
+        document.addEventListener('load', onLoad, true);
+        window.addEventListener('online', startOver);
+        document.addEventListener('visibilitychange', () => document.hidden || startOver());
+        askLater(); // photos that failed before this script ran
+      })();
       // ─── LIGHTBOX ──────────────────────────────────────
       (function () {
         const lb = document.getElementById('lightbox');
