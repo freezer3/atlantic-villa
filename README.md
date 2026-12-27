@@ -193,6 +193,7 @@ Powód: 2026-08-02 ktoś wyłączył Pages w ustawieniach repo. DNS, TLS, saniti
 atlantic-villa/
 ├── index.html              ← jedyny plik strony (HTML + CSS + JS w jednym)
 ├── pl/, es/                ← robione z index.html, nie edytuj
+├── sw.js                   ← trzyma obejrzane zdjęcia na urządzeniu gościa; podmienione zdjęcie (inny rozmiar pliku) stały gość zobaczy przy drugim wejściu; żeby to wyłączyć, zostaw w pliku samo `caches.delete('photos'); self.registration.unregister();`, nie kasuj go
 ├── README.md               ← ten plik
 ├── images/
 │   ├── hero-poster.jpg     ← obraz wyświetlany zanim załaduje się wideo
