@@ -24,7 +24,10 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     # A stalled feed download must not hold the concurrency group (default 360 min).
-    timeout-minutes: 15
+    # The steps that use the network have limits of their own: a step that runs out fails the run and
+    # alert-router.yml opens an issue, a job that runs out counts as cancelled and
+    # nobody hears about it.
+    timeout-minutes: 25
     steps:
       # ref: main, not the trigger SHA: a run held by `concurrency` must start
       # from the commit the previous run pushed, or its own push is rejected.
@@ -34,6 +37,7 @@ jobs:
 
       - name: Fetch, guard, sanitize, log
         id: sync
+        timeout-minutes: 4
         env:
           CONFIRM_WIPE_APT: ${{ github.event.inputs.confirm_wipe_apt }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -106,7 +110,7 @@ jobs:
             # log_ical_changes so a persisting leak doesn't re-email hourly
             # (disabling the public feed re-arms the alert).
             pub="ical/$apt.pubcheck.ics"
-            public_http="$(curl -sS -o "$pub" -w '%{http_code}' "${PUBLIC[$apt]}" || true)"
+            public_http="$(curl -sS --max-time 30 -o "$pub" -w '%{http_code}' "${PUBLIC[$apt]}" || true)"
             if [ "$public_http" = "200" ] && grep -q '^BEGIN:VEVENT' "$pub"; then
               echo "PUBLIC feed for $apt is LIVE (guest names may be exposed)."
               PII_LIVE=1
@@ -125,7 +129,7 @@ jobs:
           done
 
           for apt in "${!FEEDS[@]}"; do
-            curl -fsS "${FEEDS[$apt]}" -o "ical/$apt.raw.ics"
+            curl -fsS --max-time 60 "${FEEDS[$apt]}" -o "ical/$apt.raw.ics"
 
             python3 scripts/sanitize_ical.py "ical/$apt.raw.ics" "ical/$apt.candidate.ics"
 
@@ -176,6 +180,9 @@ jobs:
       # crash there still publishes them; a crash before that leaves them unchanged.
       - name: Sync Airbnb / Booking with Google Calendar
         if: ${{ !cancelled() }}
+        # Longer than all 5 listings down at once: 3 tries of 45 s and 2 waits of 10 s
+        # each, 13 minutes. Healthy listings must still sync while another one is down.
+        timeout-minutes: 15
         env:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           # JSON {listing: Airbnb/Booking export URL}; listing names in scripts/channel_sync.py
@@ -190,6 +197,7 @@ jobs:
       # already passed its wipe guard. Not after a manual cancel.
       - name: Commit if changed
         if: ${{ !cancelled() }}
+        timeout-minutes: 3
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
