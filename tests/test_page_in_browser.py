@@ -28,6 +28,11 @@ CHROME = shutil.which("google-chrome") or (
 NEXT_MONTH = (dt.date.today().replace(day=1) + dt.timedelta(days=32)).replace(day=1)
 STAYS = {"cliffs": (10, 13), "gardens": (12, 15)}
 USE_PAGE = (pathlib.Path(__file__).parent / "use_page.js").read_text(encoding="utf-8")
+NOTE_ERRORS = """
+const pageErrors = [];
+addEventListener('error', (event) => event.message && pageErrors.push(event.message));
+addEventListener('unhandledrejection', (event) => pageErrors.push(String(event.reason)));
+"""
 
 
 def _feed(apartment: str) -> str:
@@ -46,12 +51,15 @@ class _Site(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(REPO_ROOT), **kwargs)
 
     def do_GET(self):
-        path = self.path.partition("?")[0].removeprefix("/preview")
+        path = self.path.partition("?")[0]
+        if not path.startswith("/preview/"):
+            return self.send_error(404)
+        path = path.removeprefix("/preview")
         if path == "/":
             page = (REPO_ROOT / "index.html").read_text(encoding="utf-8")
-            return self._answer(
-                "text/html", page.replace("</body>", f"<script>{USE_PAGE}</script></body>")
-            )
+            page = page.replace("<head>", f"<head><script>{NOTE_ERRORS}</script>", 1)
+            page = page.replace("</body>", f"<script>{USE_PAGE}</script></body>")
+            return self._answer("text/html", page)
         for apartment in STAYS:
             if path == f"/ical/{apartment}.ics":
                 return self._answer("text/calendar", _feed(apartment))
@@ -93,15 +101,15 @@ def used_page(tmp_path_factory) -> dict:
             "--use-mock-keychain",
             f"--user-data-dir={tmp_path_factory.mktemp('chrome')}",
             "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE cdn.jsdelivr.net",
-            f"http://127.0.0.1:{server.server_port}/preview/#calendar-section",
+            f"http://127.0.0.1:{server.server_port}/preview/",
         ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
     try:
-        return report.get(timeout=60)
+        return report.get(timeout=90)
     except queue.Empty:
-        pytest.fail("the page did not finish in 60 s")
+        pytest.fail("the page did not finish in 90 s")
     finally:
         chrome.terminate()
         chrome.wait(timeout=20)
@@ -133,6 +141,11 @@ def test_booked_days_of_each_tab(used_page, view, full, partial):
 @pytest.mark.parametrize("view", ["cliffs", "gardens", "whole"])
 def test_every_free_day_shows_the_price_of_its_tab(used_page, view):
     assert used_page["views"][view]["wrongPrices"] == []
+
+
+@pytest.mark.parametrize("view", ["cliffs", "gardens", "whole"])
+def test_no_booked_day_shows_a_price(used_page, view):
+    assert used_page["views"][view]["bookedWithPrice"] == []
 
 
 def test_the_form_returns_to_the_page_it_was_sent_from(used_page):

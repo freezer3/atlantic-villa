@@ -1,9 +1,3 @@
-const pageErrors = [];
-window.addEventListener('error', (event) => {
-  if (event.message) pageErrors.push(event.message);
-});
-window.addEventListener('unhandledrejection', (event) => pageErrors.push(String(event.reason)));
-
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const daysOf = (selector) =>
   [...document.querySelectorAll('#calendar .fc-daygrid-day:not(.fc-day-other)' + selector)].map(
@@ -14,7 +8,7 @@ const appears = async (selector) => {
     if (document.querySelector(selector)) return;
     await pause(100);
   }
-  pageErrors.push(selector + ' never appeared');
+  throw new Error(selector + ' never appeared');
 };
 
 const lookAt = async (view) => {
@@ -30,12 +24,21 @@ const lookAt = async (view) => {
       return shown === right ? null : `${cell.dataset.date}: ${shown}, not ${right}`;
     })
     .filter(Boolean);
-  return { full: daysOf('.booked-full'), partial: daysOf('.booked-partial'), wrongPrices };
+  return {
+    full: daysOf('.booked-full'),
+    partial: daysOf('.booked-partial'),
+    bookedWithPrice: [
+      ...daysOf('.booked-full:has(.price-overlay)'),
+      ...daysOf('.booked-partial:has(.price-overlay)'),
+    ],
+    wrongPrices,
+  };
 };
 
 const usePage = async () => {
+  document.getElementById('calendar-section').scrollIntoView({ behavior: 'instant' });
   await appears('#calendar .fc-next-button');
-  document.querySelector('#calendar .fc-next-button')?.click();
+  document.querySelector('#calendar .fc-next-button').click();
   const views = {};
   for (const view of ['cliffs', 'gardens', 'whole']) views[view] = await lookAt(view);
   document.querySelector('.inquiry-form').dispatchEvent(new Event('submit', { cancelable: true }));
