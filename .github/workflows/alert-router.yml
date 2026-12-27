@@ -4,7 +4,7 @@ name: Workflow failure alerts
 #
 # uptime.yml and sync-ical.yml raise their alerts from a step *inside* the job
 # they monitor, so a job that dies before reaching that step alerts nobody: a
-# runner that is never handed out, a failing checkout, a timeout-minutes kill.
+# runner that is never handed out, a failing checkout, a step past its limit.
 # On 2026-08-06 an Actions outage killed the 16:50Z canary run before a single
 # step executed and nothing said a word. pages-build-deployment — the workflow
 # that actually publishes the site, and which also failed that day — has no file

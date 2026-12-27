@@ -24,7 +24,7 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     # A stalled feed download must not hold the concurrency group (default 360 min).
-    # The steps have limits of their own: a step that runs out fails the run and
+    # The steps that use the network have limits of their own: a step that runs out fails the run and
     # alert-router.yml opens an issue, a job that runs out counts as cancelled and
     # nobody hears about it.
     timeout-minutes: 25
@@ -197,6 +197,7 @@ jobs:
       # already passed its wipe guard. Not after a manual cancel.
       - name: Commit if changed
         if: ${{ !cancelled() }}
+        timeout-minutes: 3
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
