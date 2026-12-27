@@ -3603,7 +3603,10 @@
         // Don't decode what nobody sees. data-auto-paused marks the pause as ours:
         // analytics skips it, and only such a pause is resumed (not a visitor's).
         if (!('IntersectionObserver' in window)) return;
-        vid.addEventListener('play', () => delete vid.dataset.autoPaused);
+        vid.addEventListener('play', () => {
+          // Events come late: by now a newer pause of ours may already hold.
+          if (!vid.paused) delete vid.dataset.autoPaused;
+        });
         new IntersectionObserver(
           (entries) => {
             offScreen = !entries[entries.length - 1].isIntersecting;

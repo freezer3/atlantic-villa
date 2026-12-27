@@ -27,7 +27,9 @@ const vid = {
 const document = { querySelector: () => vid };
 const window = globalThis;
 globalThis.IntersectionObserver = class {
-  constructor(callback) { observe = (seen) => { callback([{ isIntersecting: seen }]); flush(); }; }
+  constructor(callback) {
+    observe = (seen, wait) => { callback([{ isIntersecting: seen }]); if (!wait) flush(); };
+  }
   observe() {}
 };
 const track = (name) => tracked.push(name);
@@ -42,6 +44,11 @@ plays = 0; fire('loadedmetadata'); fire('canplay');
 assert.equal(plays, 0, 'a load event restarted it off screen');
 observe(true);
 assert(!vid.paused, 'not resumed on the way back');
+observe(false);
+observe(true, 'events still queued');
+observe(false);
+observe(true);
+assert(!vid.paused, 'frozen after a quick scroll back and away');
 assert.deepEqual(tracked, [], 'our pause was reported as the visitor\\'s');
 
 vid.pause(); flush();
