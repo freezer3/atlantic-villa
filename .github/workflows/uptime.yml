@@ -32,8 +32,8 @@ permissions:
   issues: write # the alert channel
 
 # Two runs at once could both find no open issue and file two. A running check is
-# never cancelled, so a repair always finishes; only a still-waiting run can be
-# replaced by a newer one.
+# never cancelled by a newer one, so a repair is not cut short; only a
+# still-waiting run can be replaced.
 concurrency:
   group: uptime
   cancel-in-progress: false
@@ -47,8 +47,11 @@ defaults:
 jobs:
   canary:
     runs-on: ubuntu-latest
-    # A hung run must not hold the concurrency group (default 360 min).
-    timeout-minutes: 15
+    # A hung run must not hold the concurrency group (default 360 min), but a run
+    # killed here never alerts: GitHub calls it cancelled, which alert-router.yml
+    # skips. An address that drops every packet costs 80 s per check (4 IPs x 20 s),
+    # 9 checks, twice, plus the 2 minute wait: about 26 min.
+    timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
