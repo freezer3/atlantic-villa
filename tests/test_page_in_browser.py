@@ -1,8 +1,7 @@
 """Opens the site in headless Chrome, under a subpath like a preview, and uses it.
 
 The feeds are fixed ones with one stay per apartment next month, so the outcome
-does not depend on the real bookings. Chrome reaches only this server and the CDN
-FullCalendar comes from.
+does not depend on the real bookings. Chrome reaches only this server.
 """
 
 from __future__ import annotations
@@ -101,7 +100,7 @@ def used_page(tmp_path_factory) -> dict:
             "--mute-audio",
             "--use-mock-keychain",
             f"--user-data-dir={tmp_path_factory.mktemp('chrome')}",
-            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE cdn.jsdelivr.net",
+            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
             f"http://127.0.0.1:{server.server_port}/preview/",
         ],
         stdout=subprocess.DEVNULL,
