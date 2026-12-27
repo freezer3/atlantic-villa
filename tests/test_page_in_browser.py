@@ -18,6 +18,7 @@ import subprocess
 import threading
 
 import pytest
+from build_lang_pages import LANGS, build
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
@@ -27,6 +28,7 @@ CHROME = shutil.which("google-chrome") or (
 NEXT_MONTH = (dt.date.today().replace(day=1) + dt.timedelta(days=32)).replace(day=1)
 VIEWS = ["no tab clicked", "cliffs", "gardens", "whole"]
 PHOTOS = "/images/"
+PAGES = {"/": None} | {f"/{lang}/": lang for lang in LANGS}
 STAYS = {"cliffs": (10, 13), "gardens": (12, 15)}
 USE_PAGE = (pathlib.Path(__file__).parent / "use_page.js").read_text(encoding="utf-8")
 NOTE_ERRORS = """
@@ -59,8 +61,10 @@ class _Site(http.server.SimpleHTTPRequestHandler):
         if not path.startswith("/preview/"):
             return self.send_error(404)
         path = path.removeprefix("/preview")
-        if path == "/":
+        if path in PAGES:
             page = (REPO_ROOT / "index.html").read_text(encoding="utf-8")
+            if PAGES[path]:
+                page = build(page, PAGES[path])
             page = page.replace("<head>", f"<head><script>{NOTE_ERRORS}</script>", 1)
             page = page.replace(f"'{PHOTOS}'", f"'/preview{PHOTOS}'")
             page = page.replace("</body>", f"<script>{USE_PAGE}</script></body>")
@@ -83,12 +87,17 @@ class _Site(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def end_headers(self):
+        """As on the live site; without it Chrome caches by how old the files are."""
+        self.send_header("Cache-Control", "max-age=600")
+        super().end_headers()
+
     def log_message(self, *_args):
         pass
 
 
-@pytest.fixture(scope="module")
-def used_page(tmp_path_factory) -> dict:
+@pytest.fixture(scope="module", params=PAGES)
+def used_page(request, tmp_path_factory) -> dict:
     if not CHROME:
         assert not os.environ.get("CI"), "the CI runner has no Google Chrome"
         pytest.skip("needs Google Chrome")
@@ -106,7 +115,7 @@ def used_page(tmp_path_factory) -> dict:
             "--use-mock-keychain",
             f"--user-data-dir={tmp_path_factory.mktemp('chrome')}",
             "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-            f"http://127.0.0.1:{server.server_port}/preview/",
+            f"http://127.0.0.1:{server.server_port}/preview{request.param}#apt-gardens",
         ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -152,6 +161,28 @@ def test_every_free_day_shows_the_price_of_its_tab(used_page, view):
 @pytest.mark.parametrize("view", VIEWS)
 def test_no_booked_day_shows_a_price(used_page, view):
     assert used_page["views"][view]["bookedWithPrice"] == []
+
+
+@pytest.mark.parametrize(
+    ("link", "tab"),
+    [
+        ("address on arrival", "gardens"),
+        ("cliffs card", "cliffs"),
+        ("gardens card", "gardens"),
+        ("gardens card again", "gardens"),
+        ("whole villa card", "gardens"),
+        ("address in an open page", "gardens"),
+    ],
+)
+def test_link_shows_its_section(used_page, link, tab):
+    """Cards and addresses that lead to an apartment open its tab first."""
+    seen = used_page["links"][link]
+    assert (seen["heading"], seen["tab"]) == (True, tab)
+    assert seen["tabInView"] or link == "whole villa card"
+
+
+def test_back_keeps_the_tab_the_guest_chose(used_page):
+    assert used_page["links"]["back after another tab"]["tab"] == "cliffs"
 
 
 def test_the_form_returns_to_the_page_it_was_sent_from(used_page):

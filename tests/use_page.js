@@ -52,9 +52,48 @@ const photosOnDevice = async () => {
   return { loaded: loaded.length, notSaved };
 };
 
+const cardOpens = async (card, id) => {
+  const links = [...document.querySelectorAll(`.option-card:nth-child(${card}) a.btn`)];
+  links.find((link) => link.offsetParent).click();
+  return sectionShown(id);
+};
+
+const sectionShown = async (id) => {
+  await pause(300);
+  const menu = document.querySelector('.nav').getBoundingClientRect().bottom;
+  const inView = (element) => {
+    const { top, bottom, height } = element.getBoundingClientRect();
+    return height > 0 && top >= menu && bottom <= innerHeight;
+  };
+  const heading = [...document.querySelectorAll(`#${id} :is(h2, h3)`)].find((h) => h.offsetParent);
+  const tab = document.querySelector('.apt-tab.active');
+  return { heading: !!heading && inView(heading), tabInView: inView(tab), tab: tab.dataset.apt };
+};
+
+const followLinks = async () => {
+  const clickTab = (name) => document.querySelector(`.apt-tab[data-apt="${name}"]`).click();
+  const seen = { 'address on arrival': await sectionShown('apt-gardens') };
+  seen['cliffs card'] = await cardOpens(2, 'apt-cliffs');
+  seen['gardens card'] = await cardOpens(3, 'apt-gardens');
+  clickTab('cliffs');
+  seen['gardens card again'] = await cardOpens(3, 'apt-gardens');
+  seen['whole villa card'] = await cardOpens(1, 'pricing');
+  clickTab('cliffs');
+  location.hash = '#apt-gardens';
+  seen['address in an open page'] = await sectionShown('apt-gardens');
+  clickTab('cliffs');
+  location.hash = '#pricing';
+  await pause(300);
+  history.back();
+  await pause(300);
+  seen['back after another tab'] = await sectionShown('apt-cliffs');
+  return seen;
+};
+
 const usePage = async () => {
   await new Promise((done) => addEventListener('load', done));
   await pause(300);
+  const links = await followLinks();
   document.getElementById('calendar-section').scrollIntoView({ behavior: 'instant' });
   await appears('#calendar .cal-status[hidden]');
   document.querySelector('#calendar .fc-next-button').click();
@@ -63,13 +102,13 @@ const usePage = async () => {
   document.querySelector('.inquiry-form').dispatchEvent(new Event('submit', { cancelable: true }));
   const photos = await photosOnDevice();
   const formNext = document.getElementById('form-next').value;
-  return { views, photos, page: location.href, formNext };
+  return { links, views, photos, page: location.href, formNext };
 };
 
 usePage()
   .catch((error) => {
     pageErrors.push(String(error));
-    return { views: {}, photos: {}, page: location.href, formNext: '' };
+    return { links: {}, views: {}, photos: {}, page: location.href, formNext: '' };
   })
   .then((seen) =>
     fetch('/report', { method: 'POST', body: JSON.stringify({ ...seen, errors: pageErrors }) })
