@@ -7,9 +7,19 @@ the ones that fail on a *plausible* wrong answer, and those are what is pinned
 here.
 """
 
+import shutil
+
 import check_site
 import pytest
-from check_site import check_cert, check_ics, check_page, main, production_domain, run_checks
+from check_site import (
+    check_cert,
+    check_ics,
+    check_page,
+    check_site_calendar,
+    main,
+    production_domain,
+    run_checks,
+)
 
 REAL_PAGE = '<html><head><title>Villa Atlantic</title><link rel="canonical" href="/"></head></html>'
 GITHUB_404 = "<html><head><title>Site not found &middot; GitHub Pages</title></head></html>"
@@ -61,6 +71,23 @@ def test_healthy_ics_passes():
 def test_ics_failures_are_caught(response):
     url = "https://x/ical/a.ics"
     assert check_ics(url, _fetcher({url: response})) != []
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node runs the calendar of the page")
+@pytest.mark.parametrize(
+    "event,reason",
+    [
+        ("DTSTART;VALUE=DATE:20260501\r\nDTEND;VALUE=DATE:20260508", ""),
+        ("DTSTART;VALUE=DATE:20260501\r\nRRULE:FREQ=WEEKLY;BYDAY=FR", ""),
+        ("DTSTART;VALUE=DATE:20260501\r\nRRULE:FREQ=WEEKLY;BYDAY=FR,SA", "unsupported rule"),
+        ("DTSTART;VALUE=DATE:20260231", "bad date"),
+    ],
+)
+def test_an_entry_the_site_calendar_cannot_read_is_caught(event, reason):
+    url = "https://x/ical/a.ics"
+    feed = f"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n{event}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    failures = check_site_calendar(url, _fetcher({url: (200, feed)}))
+    assert reason in failures[0] if reason else failures == []
 
 
 @pytest.mark.parametrize(

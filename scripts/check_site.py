@@ -20,20 +20,21 @@ from __future__ import annotations
 import argparse
 import socket
 import ssl
+import subprocess
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
-CNAME_FILE = Path(__file__).resolve().parent.parent / "CNAME"
+ROOT = Path(__file__).resolve().parent.parent
+CNAME_FILE = ROOT / "CNAME"
 
 # Strings that must appear in the served page. Together they distinguish the
 # real site from any other 200: the <title>, and the canonical/og URL that only
 # this site's HTML carries.
 PAGE_MARKERS = ("Villa Atlantic", "<title>", "canonical")
-ICS_PATHS = (
-    "/ical/cliffs.ics",
-    "/ical/gardens.ics",
+SITE_ICS_PATHS = ("/ical/cliffs.ics", "/ical/gardens.ics")
+MIRROR_ICS_PATHS = (
     # Imported by Airbnb and Booking (scripts/channel_sync.py); a 404 here stops blocking.
     "/ical/mirror/airbnb-cliffs.ics",
     "/ical/mirror/airbnb-gardens.ics",
@@ -80,6 +81,31 @@ def check_ics(url: str, fetcher=fetch) -> list[str]:
     return []
 
 
+def check_site_calendar(url: str, fetcher=fetch) -> list[str]:
+    """A feed the page's own calendar cannot read leaves every day grey for guests.
+
+    Read with index.html of this checkout, not the live page: the workflow holds a token,
+    and a hijacked domain must not get to run code next to it.
+    """
+    response = fetcher(url)
+    if failures := check_ics(url, lambda _: response):
+        return failures
+    try:
+        run = subprocess.run(
+            ["node", str(ROOT / "scripts/read_calendar.js"), str(ROOT / "index.html")],
+            input=response[1],
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT,
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return [f"{url} -> could not run the calendar of the page on it: {type(e).__name__}"]
+    if run.returncode:
+        reason = (run.stdout or run.stderr).strip()[:200]
+        return [f"{url} -> guests see every day as unknown, the calendar cannot read it: {reason}"]
+    return []
+
+
 def cert_days_left(host: str, port: int = 443, timeout: int = TIMEOUT) -> int:
     ctx = ssl.create_default_context()
     with socket.create_connection((host, port), timeout=timeout) as sock:
@@ -105,7 +131,9 @@ def run_checks(domain: str, fetcher=fetch, days_fn=cert_days_left) -> list[str]:
     failures += check_page(f"https://www.{domain}/", fetcher)
     for lang in ("pl", "es"):
         failures += check_page(f"https://{domain}/{lang}/", fetcher)
-    for path in ICS_PATHS:
+    for path in SITE_ICS_PATHS:
+        failures += check_site_calendar(f"https://{domain}{path}", fetcher)
+    for path in MIRROR_ICS_PATHS:
         failures += check_ics(f"https://{domain}{path}", fetcher)
     failures += check_cert(domain, days_fn)
     return failures
