@@ -4480,9 +4480,9 @@
           clearTimeout(timer);
           timer = undefined;
           if (document.hidden) return; // asked for when the guest is back
-          document.querySelectorAll('img[loading="lazy"]').forEach((img) => {
-            if (isLost(img)) img.src = img.src;
-          });
+          const lost = [...document.querySelectorAll('img[loading="lazy"]')].filter(isLost);
+          if (!lost.length) tries = 0;
+          lost.forEach((img) => (img.src = img.src));
         };
         // A phone changing networks may never say it was offline, so also by the clock:
         // after 2, 4, 8 and 16 s, then every 32 s for as long as a photo fails.

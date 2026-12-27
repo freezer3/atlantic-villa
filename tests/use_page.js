@@ -90,6 +90,8 @@ const followLinks = async () => {
   return seen;
 };
 
+const connection = (state) => fetch('/connection/' + state, { cache: 'no-store' });
+
 // Each way a photo lost with the connection is asked for again: ms until it is back.
 const lostPhoto = async () => {
   const photo = document.querySelector('.remote-work-media img');
@@ -114,11 +116,12 @@ const lostPhoto = async () => {
   };
   for (const sign in signs) {
     failures = 0;
-    await fetch('/connection/lost');
+    await connection('lost');
     photo.src = `images/speedtest.jpg?${sign}`;
     // The next try by the clock is then 4 s away, or 8 s: another photo answers after 2 s.
-    await until(() => failures > (sign === 'another photo' ? 2 : 1));
-    await fetch('/connection/back');
+    const enough = sign === 'another photo' ? 2 : 1;
+    if (!(await until(() => failures > enough))) throw new Error('the photo was not lost: ' + sign);
+    await connection('back');
     const start = performance.now();
     signs[sign]();
     back[sign] = (await until(() => photo.naturalWidth)) ? performance.now() - start : null;
