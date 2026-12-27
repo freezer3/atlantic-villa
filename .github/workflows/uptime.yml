@@ -217,7 +217,15 @@ jobs:
           # which costs at most one duplicate issue and email.
           open="$(gh issue list --label "$LABEL" --state open --limit 1 --json number --jq '.[0].number // ""')" || open=""
           if [ -n "$open" ]; then
-            echo "#$open is already open for this outage — not filing a duplicate."
+            # An issue can stay open for days (an entry the calendar cannot read waits
+            # for the owner), so a check that starts failing meanwhile is added to it.
+            gh issue view "$open" --json body,comments --jq '.body, .comments[].body' > known.txt
+            if grep '✗' report.txt | grep -vxFf known.txt > new.txt; then
+              { echo "Now also failing:"; cat new.txt; echo; echo "Run: $RUN_URL"; } > body.md
+              gh issue comment "$open" --body-file body.md
+            else
+              echo "#$open is already open for this outage — not filing a duplicate."
+            fi
             exit 0
           fi
           {
@@ -238,7 +246,9 @@ jobs:
               echo "repaired. The cause is whatever the failing check above points at: DNS,"
               echo "the domain registrar, TLS or a GitHub incident for the page and"
               echo "certificate checks, a missing or malformed file under ical/ for the"
-              echo "calendar ones. Fixing it needs a human."
+              echo "calendar ones. 'The calendar cannot read it' means an entry in Google"
+              echo "Calendar repeats in a way the site does not support: change it there, for"
+              echo "example into separate entries. Fixing it needs a human."
               echo
             fi
             if [ "${{ steps.recheck.outcome }}" = "success" ]; then
