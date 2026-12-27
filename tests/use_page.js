@@ -13,6 +13,10 @@ const appears = async (selector) => {
 
 const lookAt = async (view) => {
   document.querySelector(`.cal-tab[data-cal-view="${view}"]`).click();
+  return readCalendar(view);
+};
+
+const readCalendar = async (view) => {
   await appears('#calendar .booked-full');
   await pause(300);
   const wrongPrices = [...document.querySelectorAll('#calendar .fc-daygrid-day[data-date]')]
@@ -36,10 +40,12 @@ const lookAt = async (view) => {
 };
 
 const usePage = async () => {
+  await new Promise((done) => addEventListener('load', done));
+  await pause(300);
   document.getElementById('calendar-section').scrollIntoView({ behavior: 'instant' });
   await appears('#calendar .fc-next-button');
   document.querySelector('#calendar .fc-next-button').click();
-  const views = {};
+  const views = { 'no tab clicked': await readCalendar('whole') };
   for (const view of ['cliffs', 'gardens', 'whole']) views[view] = await lookAt(view);
   document.querySelector('.inquiry-form').dispatchEvent(new Event('submit', { cancelable: true }));
   return { views, formNext: document.getElementById('form-next').value };

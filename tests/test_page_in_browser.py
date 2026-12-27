@@ -26,6 +26,7 @@ CHROME = shutil.which("google-chrome") or (
     MAC_CHROME if pathlib.Path(MAC_CHROME).exists() else None
 )
 NEXT_MONTH = (dt.date.today().replace(day=1) + dt.timedelta(days=32)).replace(day=1)
+VIEWS = ["no tab clicked", "cliffs", "gardens", "whole"]
 STAYS = {"cliffs": (10, 13), "gardens": (12, 15)}
 USE_PAGE = (pathlib.Path(__file__).parent / "use_page.js").read_text(encoding="utf-8")
 NOTE_ERRORS = """
@@ -130,6 +131,7 @@ def test_page_runs_without_script_errors(used_page):
         ("cliffs", _days(10, 11, 12), []),
         ("gardens", _days(12, 13, 14), []),
         ("whole", _days(12), _days(10, 11, 13, 14)),
+        ("no tab clicked", _days(12), _days(10, 11, 13, 14)),
     ],
 )
 def test_booked_days_of_each_tab(used_page, view, full, partial):
@@ -138,12 +140,12 @@ def test_booked_days_of_each_tab(used_page, view, full, partial):
     assert used_page["views"][view]["partial"] == partial
 
 
-@pytest.mark.parametrize("view", ["cliffs", "gardens", "whole"])
+@pytest.mark.parametrize("view", VIEWS)
 def test_every_free_day_shows_the_price_of_its_tab(used_page, view):
     assert used_page["views"][view]["wrongPrices"] == []
 
 
-@pytest.mark.parametrize("view", ["cliffs", "gardens", "whole"])
+@pytest.mark.parametrize("view", VIEWS)
 def test_no_booked_day_shows_a_price(used_page, view):
     assert used_page["views"][view]["bookedWithPrice"] == []
 
