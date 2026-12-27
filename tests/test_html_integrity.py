@@ -351,3 +351,19 @@ def test_calendar_legend_swatches_share_css_vars_with_day_cells(
     ):
         assert re.search(rf"\.{cell_class}\s*{{\s*background:\s*var\({var}\)", html_text)
         assert re.search(rf"\.legend-dot\.{modifier}\s*{{\s*background:\s*var\({var}\)", html_text)
+
+
+def test_no_third_party_stylesheet_blocks_the_first_paint(soup: BeautifulSoup):
+    # A plain <link> to another host keeps the page blank for as long as that host hangs.
+    # media="print" loads without blocking; its onload switches it on.
+    links = [
+        link
+        for link in soup.head.find_all("link", rel="stylesheet")
+        if link["href"].startswith(("http", "//")) and not link.find_parent("noscript")
+    ]
+    blocking = [
+        link["href"]
+        for link in links
+        if link.get("media") != "print" or "this.media = 'all'" not in link.get("onload", "")
+    ]
+    assert not blocking, f"render-blocking third-party stylesheet in <head>: {blocking}"
