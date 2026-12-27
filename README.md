@@ -81,7 +81,8 @@ Airbnb/Bookingu dla tego mieszkania nie trafiają do Google ani na drugą platfo
 ręczne w Google nie trafiają na Airbnb/Booking, więc do decyzji blokuj je ręcznie. Jeśli usunięcie
 było przypadkiem, przywróć wpisy z Kosza w Google Calendar. Jeśli było celowe (np. dwa odwołania
 naraz), uruchom Actions -> Sync iCal feeds -> Run workflow z `confirm_wipe_apt` = `cliffs` albo
-`gardens` (małymi literami).
+`gardens` (małymi literami). Gdy taki run pokaże się jako "cancelled" (inny wszedł w kolejce na jego
+miejsce), uruchom go jeszcze raz.
 Zasady i powody są w docstringu
 skryptu, testy logiki są w `tests/test_channel_sync.py`.
 

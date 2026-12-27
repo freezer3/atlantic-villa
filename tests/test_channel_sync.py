@@ -4,6 +4,7 @@ import contextlib
 import datetime as dt
 import io
 import json
+import pathlib
 import socket
 import sys
 import threading
@@ -339,8 +340,8 @@ def test_fetch_does_not_retry_a_client_error(monkeypatch):
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("booked, written", [(True, "google_changed=1\n"), (False, "")])
-def test_a_booking_written_to_google_asks_for_another_run(monkeypatch, tmp_path, booked, written):
+@pytest.mark.parametrize("change", ["booked", "cancelled", None])
+def test_a_change_written_to_google_asks_for_another_run(monkeypatch, tmp_path, change):
     """Without the output the site offers a night just booked on Airbnb for 15 more minutes.
     A run that changed nothing must not ask, or every run would start another. The output
     is there before the first write, so a run that dies in the middle asks too."""
@@ -352,10 +353,14 @@ def test_a_booking_written_to_google_asks_for_another_run(monkeypatch, tmp_path,
             pass
 
         def get(self, *_args, **_kwargs):
-            return types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: {})
+            old = [gev("old", "2099-02-01", "2099-02-06", "airbnb-cliffs")]
+            page = {"items": old if change == "cancelled" else []}
+            return types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: page)
 
         def post(self, *_args, **_kwargs):
             raise ConnectionError("Google went away")
+
+        delete = post
 
     credentials = types.SimpleNamespace(from_service_account_info=lambda *_a, **_k: None)
     fakes = {
@@ -377,8 +382,15 @@ def test_a_booking_written_to_google_asks_for_another_run(monkeypatch, tmp_path,
     monkeypatch.setattr(
         channel_sync,
         "_fetch",
-        lambda name, _url: stay if booked and name == "airbnb-cliffs" else feed(),
+        lambda name, _url: stay if change == "booked" and name == "airbnb-cliffs" else feed(),
     )
-    with pytest.raises(ConnectionError) if booked else contextlib.nullcontext():
+    with pytest.raises(ConnectionError) if change else contextlib.nullcontext():
         channel_sync.main([])
-    assert output.read_text() == written
+    assert output.read_text() == ("google_changed=1\n" if change else "")
+
+
+def test_a_run_started_by_the_workflow_never_starts_another():
+    """Two sources that disagree would otherwise start runs without end."""
+    workflow = pathlib.Path(__file__).parent.parent / ".github/workflows/sync-ical.yml"
+    step = workflow.read_text(encoding="utf-8").split("- name: Show the change on the site")[1]
+    assert "&& github.actor != 'github-actions[bot]' }}" in step.split("run:")[0]
