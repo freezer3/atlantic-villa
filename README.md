@@ -24,7 +24,7 @@ Strona automatycznie pokazuje zajęte dni z dwóch Twoich kalendarzy Google:
 7. W "Kalendarz" wybierz **Villa Atlantic — Cliffs** lub **Villa Atlantic — Gardens** (zależnie, który apartament).
 8. Zapisz.
 
-Po 1–2 minutach zajęte dni pojawią się na stronie.
+Zajęte dni pojawią się na stronie w ciągu kilkunastu minut (synchronizacja co 15 minut).
 
 ### Jak edytować / usunąć rezerwację
 
@@ -81,9 +81,13 @@ Airbnb/Bookingu dla tego mieszkania nie trafiają do Google ani na drugą platfo
 ręczne w Google nie trafiają na Airbnb/Booking, więc do decyzji blokuj je ręcznie. Jeśli usunięcie
 było przypadkiem, przywróć wpisy z Kosza w Google Calendar. Jeśli było celowe (np. dwa odwołania
 naraz), uruchom Actions -> Sync iCal feeds -> Run workflow z `confirm_wipe_apt` = `cliffs` albo
-`gardens` (małymi literami).
+`gardens` (małymi literami). Gdy taki run pokaże się jako "cancelled" (inny wszedł w kolejce na jego
+miejsce), uruchom go jeszcze raz.
 Zasady i powody są w docstringu
 skryptu, testy logiki są w `tests/test_channel_sync.py`.
+
+Gdy krok zapisał coś w Google, workflow od razu uruchamia się jeszcze raz, żeby strona pokazała
+nową lub odwołaną rezerwację po 1-2 minutach, a nie po kwadransie.
 
 Workflow co 15 minut odpala Cloudflare Worker `villa-atlantic-sync-trigger` z katalogu `trigger/`
 (konto Cloudflare `pgrzegorczyk6@gmail.com`, wdrożony 08.11.2026; cron GitHuba to tylko zapas, w
