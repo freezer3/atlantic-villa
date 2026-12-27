@@ -178,6 +178,7 @@ const tests = {
   async 'months, languages, analytics'() {
     const page = open(() => EMPTY, { now: [2026, 11, 20] });
     assert.equal(page.title(), 'December 2026');
+    assert(page.part('tbody').innerHTML.includes('aria-label="January 1, 2027"'));
     assert.equal(page.tracked.length, 0);
     page.scrollTo(true);
     page.scrollTo(false);

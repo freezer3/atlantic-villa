@@ -4127,7 +4127,9 @@
           ];
           return (
             `<td data-date="${dateKey(d)}" class="${classes.filter(Boolean).join(' ')}">` +
-            `<span>${d.getDate()}</span>${known && !taken ? price : ''}</td>`
+            // role=img lets a screen reader say the whole date instead of the bare number.
+            `<span role="img" aria-label="${format(d, { dateStyle: 'long' })}">${d.getDate()}</span>` +
+            `${known && !taken ? price : ''}</td>`
           );
         });
         const weeks = [0, 7, 14, 21, 28, 35].map((i) => cells.slice(i, i + 7).join(''));
