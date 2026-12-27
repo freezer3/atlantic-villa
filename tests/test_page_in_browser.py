@@ -26,6 +26,7 @@ CHROME = shutil.which("google-chrome") or (
 )
 NEXT_MONTH = (dt.date.today().replace(day=1) + dt.timedelta(days=32)).replace(day=1)
 VIEWS = ["no tab clicked", "cliffs", "gardens", "whole"]
+PHOTOS = "/images/"
 STAYS = {"cliffs": (10, 13), "gardens": (12, 15)}
 USE_PAGE = (pathlib.Path(__file__).parent / "use_page.js").read_text(encoding="utf-8")
 NOTE_ERRORS = """
@@ -52,12 +53,16 @@ class _Site(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.partition("?")[0]
+        if path == "/sw.js":
+            worker = (REPO_ROOT / "sw.js").read_text(encoding="utf-8")
+            return self._answer("text/javascript", worker.replace(PHOTOS, f"/preview{PHOTOS}"))
         if not path.startswith("/preview/"):
             return self.send_error(404)
         path = path.removeprefix("/preview")
         if path == "/":
             page = (REPO_ROOT / "index.html").read_text(encoding="utf-8")
             page = page.replace("<head>", f"<head><script>{NOTE_ERRORS}</script>", 1)
+            page = page.replace(f"'{PHOTOS}'", f"'/preview{PHOTOS}'")
             page = page.replace("</body>", f"<script>{USE_PAGE}</script></body>")
             return self._answer("text/html", page)
         for apartment in STAYS:
@@ -151,3 +156,9 @@ def test_no_booked_day_shows_a_price(used_page, view):
 
 def test_the_form_returns_to_the_page_it_was_sent_from(used_page):
     assert used_page["formNext"] == used_page["page"] + "?sent=1#contact"
+
+
+def test_photos_of_the_first_visit_stay_on_the_device(used_page):
+    """Also those that loaded before sw.js took over."""
+    assert used_page["photos"]["loaded"] > 0
+    assert used_page["photos"]["notSaved"] == []

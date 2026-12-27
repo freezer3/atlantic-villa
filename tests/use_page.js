@@ -39,6 +39,19 @@ const readCalendar = async (view) => {
   };
 };
 
+const photosOnDevice = async () => {
+  const saved = async () => (await (await caches.open('photos')).keys()).map(({ url }) => url);
+  let loaded, notSaved;
+  for (let tries = 0; tries < 100; tries++) {
+    loaded = performance.getEntriesByType('resource').filter(({ name }) => /[/]images[/]/.test(name));
+    const urls = await saved();
+    notSaved = loaded.map(({ name }) => name).filter((name) => !urls.includes(name));
+    if (loaded.length && !notSaved.length) break;
+    await pause(100);
+  }
+  return { loaded: loaded.length, notSaved };
+};
+
 const usePage = async () => {
   await new Promise((done) => addEventListener('load', done));
   await pause(300);
@@ -48,13 +61,15 @@ const usePage = async () => {
   const views = { 'no tab clicked': await readCalendar('whole') };
   for (const view of ['cliffs', 'gardens', 'whole']) views[view] = await lookAt(view);
   document.querySelector('.inquiry-form').dispatchEvent(new Event('submit', { cancelable: true }));
-  return { views, page: location.href, formNext: document.getElementById('form-next').value };
+  const photos = await photosOnDevice();
+  const formNext = document.getElementById('form-next').value;
+  return { views, photos, page: location.href, formNext };
 };
 
 usePage()
   .catch((error) => {
     pageErrors.push(String(error));
-    return { views: {}, page: location.href, formNext: '' };
+    return { views: {}, photos: {}, page: location.href, formNext: '' };
   })
   .then((seen) =>
     fetch('/report', { method: 'POST', body: JSON.stringify({ ...seen, errors: pageErrors }) })
