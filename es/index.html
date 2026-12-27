@@ -226,9 +226,6 @@
         margin: 0;
         padding: 0;
       }
-      html {
-        scroll-behavior: smooth;
-      }
       body {
         font-family: 'Space Grotesk', system-ui, sans-serif;
         background: var(--bg);
@@ -641,6 +638,7 @@
         box-shadow: 0 16px 40px rgba(10, 77, 104, 0.18);
       }
       .about-img img {
+        width: 100%; /* its box is there before the photo, so nothing moves when it loads */
         aspect-ratio: 4/5;
         object-fit: cover;
       }
@@ -823,6 +821,7 @@
         }
       }
       .apt-header .about-img {
+        width: 100%;
         max-width: 420px;
         margin-left: auto;
       }
@@ -2448,6 +2447,8 @@
             <img
               loading="lazy"
               decoding="async"
+              width="663"
+              height="634"
               src="../images/speedtest.jpg"
               alt="Villa Atlantic — test de velocidad de internet — Movistar WiFi 6, ~800 Mbps de bajada / 450 Mbps de subida"
               data-alt-en="Villa Atlantic internet speed test — Movistar WiFi 6, ~800 Mbps down / 450 Mbps up"
