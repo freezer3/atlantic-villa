@@ -34,6 +34,10 @@ Safety rules (tests in tests/test_channel_sync.py):
 - An apartment whose Google calendar no longer holds any of the >= 2 future
   stays in its site feed looks wiped: nothing is written to that
   calendar and its mirrors keep the last file (looks_wiped).
+- A night somebody closed by hand on Airbnb stays closed when its stay leaves Google.
+  manual_blocks finds such nights in the Airbnb exports, and after BLOCK_GRACE they go into
+  one GitHub issue (report_blocks). Booking.com is not covered: its export holds only
+  reservations and its public page does not say why a night is closed.
 - airbnb-villa gets no mirror (NO_MIRROR): Airbnb's native villa link already
   spreads the apartment imports to the villa.
 - Checkout day: platform DTEND is the checkout day. Google events are written
@@ -62,10 +66,12 @@ import datetime as dt
 import json
 import os
 import pathlib
+import subprocess
 import sys
 import threading
 import time
 import urllib.request
+from collections.abc import Iterable
 from zoneinfo import ZoneInfo
 
 from sanitize_ical import parse_events
@@ -94,6 +100,13 @@ MIRROR_DIR = pathlib.Path("ical/mirror")
 TAG = "channel-sync"
 DAY = dt.timedelta(days=1)
 API = "https://www.googleapis.com/calendar/v3/calendars"
+# Airbnb listing -> {night closed by hand: the day it was first seen, or REPORTED}
+BLOCKS_FILE = pathlib.Path("ical/manual_blocks.json")
+REPORTED = "reported"
+BLOCK_GRACE = 2 * DAY  # Airbnb re-reads the mirrors and updates linked listings within hours
+MAX_NOTICE = 7 * DAY  # the longest advance notice Airbnb offers
+MAX_PREP = 2  # nights on each side of a stay, the longest preparation time Airbnb offers
+FEED_END = 360 * DAY  # Airbnb exports a year ahead; its booking window closes nights up to the end
 
 Range = tuple[dt.date, dt.date]  # (check-in, checkout), checkout exclusive
 
@@ -284,6 +297,112 @@ def plan(
     return inserts, deletes, mirrors, status
 
 
+def nights(ranges: Iterable[Range]) -> set[dt.date]:
+    return {start + DAY * i for start, checkout in ranges for i in range((checkout - start).days)}
+
+
+def manual_blocks(
+    feeds: dict[str, str], google: dict[str, set[dt.date]], today: dt.date
+) -> dict[str, set[dt.date]]:
+    """Airbnb listing -> nights closed on Airbnb that are free in Google. feeds: healthy
+    Airbnb exports; google: apartment -> busy nights.
+
+    "Airbnb (Not available)" covers Airbnb's own rules too, told apart by their place: advance
+    notice runs on from today, the booking window runs to the end of the export, preparation
+    time lies on both sides of a stay. A block that touches one of the first two is found once
+    the days have moved on. Minimum nights and the listing's own import are not in the export
+    (compared night by night with the host calendars, 31.12.2026)."""
+    stays: dict[str, set[Range]] = {}
+    closed: dict[str, set[dt.date]] = {}
+    for listing, text in feeds.items():
+        events = [(ev["summary"], ical_range(ev)) for ev in parse_events(text).values()]
+        stays[listing] = {rng for summary, rng in events if rng and summary == "Reserved"}
+        closed[listing] = nights(rng for summary, rng in events if rng and summary != "Reserved")
+
+    found = {}
+    for listing, shut in closed.items():
+        units = LISTINGS[listing][2]
+        reserved = nights(stays[listing])
+        exported = shut | reserved
+        busy = reserved.union(*(google[unit] for unit in units))
+        taken = shut | busy
+        rules = set()
+        night = today
+        while night in taken and night < today + MAX_NOTICE:
+            rules.add(night)
+            night += DAY
+        night = max(exported, default=today)
+        if night >= today + FEED_END:
+            while night in exported:
+                rules.add(night)
+                night -= DAY
+        for other, ranges in stays.items():
+            if not set(units) & set(LISTINGS[other][2]):
+                continue
+            for start, checkout in ranges:  # a linked listing's stay brings its preparation too
+                for i in range(MAX_PREP):
+                    before, after = start - DAY * (i + 1), checkout + DAY * i
+                    if after not in taken or (before >= today and before not in taken):
+                        break
+                    rules |= {before, after}
+        found[listing] = {night for night in shut - busy - rules if night >= today}
+    return found
+
+
+def track_blocks(
+    state: dict[str, dict[str, str]], found: dict[str, set[dt.date]], today: dt.date
+) -> tuple[dict[str, dict[str, str]], dict[str, set[dt.date]]]:
+    """(new BLOCKS_FILE content, nights to report now). A listing missing from found (its feed
+    failed) keeps its entry; a night that is no longer blocked is forgotten."""
+    new = dict(state)
+    due = {}
+    for listing, blocked in found.items():
+        old = state.get(listing, {})
+        new[listing] = {str(night): old.get(str(night), str(today)) for night in sorted(blocked)}
+        due[listing] = {
+            dt.date.fromisoformat(night)
+            for night, seen in new[listing].items()
+            if seen != REPORTED and today - dt.date.fromisoformat(seen) >= BLOCK_GRACE
+        }
+    return {k: v for k, v in new.items() if v}, {k: v for k, v in due.items() if v}
+
+
+def blocks_text(blocks: dict[str, set[dt.date]]) -> str:
+    return "\n".join(
+        f"- {LISTINGS[listing][1]}: od {start} do {checkout} (nocy: {(checkout - start).days})"
+        for listing, blocked in blocks.items()
+        for start, checkout in merge([(night, night + DAY) for night in blocked])
+    )
+
+
+def report_blocks(due: dict[str, set[dt.date]]) -> bool:
+    """Open one issue. Unassigned, unlike the outage issues of alert-router.yml: GitHub mails
+    the assignee, and bookings are not the repo owner's to handle."""
+    body = f"""Te noce są wolne w Kalendarzu Google, a na Airbnb zamknięte od co najmniej 2 dni:
+
+{blocks_text(due)}
+
+To blokada założona ręcznie na Airbnb, w tej ofercie albo w połączonej. Sama się nie otworzy.
+
+- Termin ma być wolny: zdejmij blokadę w kalendarzu Airbnb.
+- Termin ma być zajęty: wpisz go do Kalendarza Google, wtedy zamkną go też strona i Booking.
+
+Decydują osoby, które prowadzą rezerwacje willi. To nie jest błąd w kodzie. Tych samych nocy
+synchronizacja nie zgłosi drugi raz, więc zamknij issue po decyzji."""
+    title = "Airbnb: zamknięte noce, które w Google są wolne"
+    label = "portal-blocks"
+    try:
+        for cmd in (
+            ["label", "create", label, "--force", "--description", "Night closed by hand"],
+            ["issue", "create", "--label", label, "--title", title, "--body", body],
+        ):
+            subprocess.run(["gh", *cmd], check=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as err:
+        print(f"could not report the blocked nights ({type(err).__name__}), next run tries again")
+        return False
+    return True
+
+
 def _list_events(session, cal_id: str, today: dt.date) -> list[dict]:
     items, token = [], None
     while True:
@@ -386,6 +505,26 @@ def main(argv: list[str]) -> int:
     for name, state in sorted(status.items()):
         print(f"{name}: {state}")
     failed = any(state != "ok" for state in status.values())
+    gone = {ev_id for _, ev_id in deletes}
+    google = {
+        unit: nights(
+            rng
+            for ev in [ev for ev in events if ev["id"] not in gone]
+            + [body for apt, body in inserts if apt == unit]
+            if (rng := gcal_range(ev))
+        )
+        for unit, events in existing.items()
+    }
+    healthy = {
+        name: feeds[name]
+        for name, (platform, _, _) in LISTINGS.items()
+        if platform == "Airbnb" and status[name] == "ok"
+    }
+    found = manual_blocks(healthy, google, today)
+    tracked = json.loads(BLOCKS_FILE.read_text("utf-8")) if BLOCKS_FILE.exists() else {}
+    tracked, due = track_blocks(tracked, found, today)
+    if any(found.values()):
+        print(f"closed on Airbnb, free in Google:\n{blocks_text(found)}")
     if args.dry_run:
         return int(failed)
 
@@ -404,7 +543,12 @@ def main(argv: list[str]) -> int:
         r = session.delete(f"{API}/{CALENDARS[apt]}/events/{ev_id}", timeout=30)
         if r.status_code != 410:  # 410 = already deleted
             r.raise_for_status()
-    return int(failed)
+    if due and report_blocks(due):
+        for listing, blocked in due.items():
+            tracked[listing] |= {str(night): REPORTED for night in blocked}
+        due = {}
+    BLOCKS_FILE.write_text(json.dumps(tracked, indent=2, sort_keys=True) + "\n", "utf-8")
+    return int(failed or bool(due))
 
 
 if __name__ == "__main__":

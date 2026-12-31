@@ -16,14 +16,18 @@ import channel_sync
 import pytest
 from channel_sync import (
     LISTINGS,
+    REPORTED,
     TAG,
     _fetch,
     gcal_range,
     ical_range,
     looks_wiped,
+    manual_blocks,
     mirror_ics,
+    nights,
     plan,
     reservations,
+    track_blocks,
 )
 from sanitize_ical import parse_events
 
@@ -340,21 +344,15 @@ def test_fetch_does_not_retry_a_client_error(monkeypatch):
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("change", ["booked", "cancelled", None])
-def test_a_change_written_to_google_asks_for_another_run(monkeypatch, tmp_path, change):
-    """Without the output the site offers a night just booked on Airbnb for 15 more minutes.
-    A run that changed nothing must not ask, or every run would start another. The output
-    is there before the first write, so a run that dies in the middle asks too."""
-    output = tmp_path / "output"
-    output.touch()
+def fake_google(monkeypatch, tmp_path, items):
+    """main() in tmp_path with a calendar that returns items and refuses every write."""
 
     class Google:
         def __init__(self, _creds):
             pass
 
         def get(self, *_args, **_kwargs):
-            old = [gev("old", "2099-02-01", "2099-02-06", "airbnb-cliffs")]
-            page = {"items": old if change == "cancelled" else []}
+            page = {"items": items}
             return types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: page)
 
         def post(self, *_args, **_kwargs):
@@ -377,12 +375,24 @@ def test_a_change_written_to_google_asks_for_another_run(monkeypatch, tmp_path, 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_JSON", "{}")
     monkeypatch.setenv("CHANNEL_ICAL_URLS", json.dumps(dict.fromkeys(LISTINGS, "https://x")))
+
+
+@pytest.mark.parametrize("change", ["booked", "cancelled", None])
+def test_a_change_written_to_google_asks_for_another_run(monkeypatch, tmp_path, change):
+    """Without the output the site offers a night just booked on Airbnb for 15 more minutes.
+    A run that changed nothing must not ask, or every run would start another. The output
+    is there before the first write, so a run that dies in the middle asks too."""
+    output = tmp_path / "output"
+    output.touch()
+
+    old = [gev("old", "2099-02-01", "2099-02-06", "airbnb-cliffs")]
+    fake_google(monkeypatch, tmp_path, old if change == "cancelled" else [])
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
-    stay = feed(("2099-01-06", "2099-01-09", "Reserved"))
+    booked = feed(("2099-01-06", "2099-01-09", "Reserved"))
     monkeypatch.setattr(
         channel_sync,
         "_fetch",
-        lambda name, _url: stay if change == "booked" and name == "airbnb-cliffs" else feed(),
+        lambda name, _url: booked if change == "booked" and name == "airbnb-cliffs" else feed(),
     )
     with pytest.raises(ConnectionError) if change else contextlib.nullcontext():
         channel_sync.main([])
@@ -394,3 +404,143 @@ def test_a_run_started_by_the_workflow_never_starts_another():
     workflow = pathlib.Path(__file__).parent.parent / ".github/workflows/sync-ical.yml"
     step = workflow.read_text(encoding="utf-8").split("- name: Show the change on the site")[1]
     assert "&& github.actor != 'github-actions[bot]' }}" in step.split("run:")[0]
+
+
+CLOSED = "Airbnb (Not available)"
+
+
+def stay(start, checkout):
+    return nights([(D(start), D(checkout))])
+
+
+def found(text, cliffs=(), gardens=(), listing="airbnb-cliffs", **others):
+    feeds = {listing: text} | {name.replace("_", "-"): t for name, t in others.items()}
+    return manual_blocks(feeds, {"cliffs": set(cliffs), "gardens": set(gardens)}, TODAY)[listing]
+
+
+def test_block_set_by_hand_is_found_next_to_a_stay_from_google():
+    # 15.02.2027 on Cliffs: closed by hand between two Booking stays.
+    text = feed(("20270215", "20270216", CLOSED))
+    cliffs = stay("2027-02-04", "2027-02-15") | stay("2027-02-16", "2027-02-24")
+    assert found(text, cliffs) == stay("2027-02-15", "2027-02-16")
+
+
+def test_villa_closed_after_an_apartment_stay_left_google_is_found():
+    # 07.11-04.12.2027: the Gardens stay was removed from Google, the villa stayed closed.
+    text = feed(("20270307", "20270314", CLOSED), ("20270607", "20270704", CLOSED))
+    gardens = stay("2027-03-07", "2027-03-14")
+    assert found(text, gardens=gardens, listing="airbnb-villa") == stay("2027-06-07", "2027-07-04")
+
+
+def test_reservations_are_not_blocks():
+    villa = feed(("20270318", "20270322", "Reserved"))
+    cliffs = feed(("20270106", "20270109", "Reserved"), ("20270318", "20270322", CLOSED))
+    assert not found(cliffs, stay("2027-03-18", "2027-03-22"), airbnb_villa=villa)
+
+
+def test_minimum_nights_are_not_blocks():
+    # A 1-night gap that minimum nights keep unbookable is simply absent from the export.
+    google = stay("2027-01-09", "2027-01-22") | stay("2027-01-23", "2027-01-30")
+    assert not found(feed(("20270109", "20270122", CLOSED)), google)
+
+
+@pytest.mark.parametrize("prep", [1, 2])
+def test_preparation_time_is_not_a_block(prep):
+    before = (str(D("2027-01-06") - dt.timedelta(prep)).replace("-", ""), "20270106", CLOSED)
+    after = ("20270109", str(D("2027-01-09") + dt.timedelta(prep)).replace("-", ""), CLOSED)
+    own = ("20270106", "20270109", "Reserved")
+    assert not found(feed(before, own, after))
+    linked = feed(before, ("20270106", "20270109", CLOSED), after)
+    assert not found(linked, stay("2027-01-06", "2027-01-09"), airbnb_villa=feed(own))
+
+
+def test_block_on_one_side_of_an_airbnb_stay_or_longer_than_preparation_is_found():
+    own = ("20270106", "20270109", "Reserved")
+    assert found(feed(own, ("20270109", "20270110", CLOSED))) == stay("2027-01-09", "2027-01-10")
+    both = feed(("20270101", "20270106", CLOSED), own, ("20270109", "20270114", CLOSED))
+    assert found(both) == stay("2027-01-01", "2027-01-04") | stay("2027-01-11", "2027-01-14")
+
+
+def test_advance_notice_is_not_a_block_but_a_long_block_from_today_is():
+    assert not found(feed(("20261107", "20261109", CLOSED)))
+    busy_until_tomorrow = stay("2026-11-05", "2026-11-08")
+    assert not found(feed(("20261107", "20261109", CLOSED)), busy_until_tomorrow)
+    assert found(feed(("20261107", "20261120", CLOSED))) == stay("2026-11-14", "2026-11-20")
+    assert found(feed(("20261110", "20261112", CLOSED))) == stay("2026-11-10", "2026-11-12")
+
+
+def test_booking_window_is_not_a_block_even_around_a_stay():
+    window = [("20270804", "20271108", CLOSED)]
+    assert not found(feed(*window))
+    window = [
+        ("20270804", "20270901", CLOSED),
+        ("20270901", "20270905", "Reserved"),
+        ("20270905", "20271108", CLOSED),
+    ]
+    assert not found(feed(*window))
+    block = ("20270701", "20270704", CLOSED)
+    assert found(feed(block, *window)) == stay("2027-07-01", "2027-07-04")
+
+
+def test_block_is_reported_once_and_after_two_days():
+    night, day = D("2027-02-15"), dt.timedelta(days=1)
+    seen = {"airbnb-cliffs": {night}}
+    state, due = track_blocks({}, seen, TODAY)
+    assert state == {"airbnb-cliffs": {"2027-02-15": "2026-11-07"}} and not due
+    state, due = track_blocks(state, seen, TODAY + day)
+    assert not due  # Airbnb may still be catching up with Google
+    kept, due = track_blocks(state, {}, TODAY + 2 * day)
+    assert kept == state and not due  # the feed failed: neither forgotten nor reported
+    state, due = track_blocks(state, seen, TODAY + 2 * day)
+    assert due == seen
+    state = {"airbnb-cliffs": {"2027-02-15": REPORTED}}
+    assert track_blocks(state, seen, TODAY + 9 * day) == (state, {})
+    assert track_blocks(state, {"airbnb-cliffs": set()}, TODAY) == ({}, {})
+
+
+@pytest.mark.parametrize("gh_works", [True, False])
+def test_run_reports_the_block_and_retries_when_github_fails(monkeypatch, tmp_path, gh_works):
+    """A block that could not be reported must not count as reported."""
+    fake_google(monkeypatch, tmp_path, [])
+    monkeypatch.setattr(
+        channel_sync,
+        "_fetch",
+        lambda name, _url: (
+            feed(("20990215", "20990217", CLOSED), ("20990301", "20990302", CLOSED))
+            if name == "airbnb-gardens"
+            else feed()
+        ),
+    )
+    monkeypatch.setattr(channel_sync, "FEED_END", dt.timedelta(days=99999))
+    state = tmp_path / "ical/manual_blocks.json"
+    state.parent.mkdir()
+    old = {"airbnb-gardens": {"2099-02-15": "2026-01-01", "2099-02-16": "2026-01-01"}}
+    state.write_text(json.dumps(old))
+    calls = []
+
+    def gh(cmd, **_kwargs):
+        calls.append(cmd)
+        if not gh_works:
+            raise channel_sync.subprocess.CalledProcessError(1, cmd)
+
+    monkeypatch.setattr(channel_sync.subprocess, "run", gh)
+    assert channel_sync.main(["--dry-run"]) == 0 and not calls
+    assert channel_sync.main([]) == (0 if gh_works else 1)
+    new = json.loads(state.read_text())["airbnb-gardens"]
+    assert new["2099-02-15"] == (REPORTED if gh_works else "2026-01-01")
+    assert new["2099-03-01"] != REPORTED  # first seen in this run
+    if gh_works:
+        body = calls[-1][calls[-1].index("--body") + 1]
+        assert (
+            "- Gardens: od 2099-02-15 do 2099-02-17 (nocy: 2)" in body and "2099-03-01" not in body
+        )
+        assert "--assignee" not in calls[-1]  # GitHub would mail the repo owner about a booking
+        assert channel_sync.main([]) == 0 and len(calls) == 2
+
+
+def test_workflow_may_open_the_issue():
+    workflow = pathlib.Path(__file__).parent.parent / ".github/workflows/sync-ical.yml"
+    text = workflow.read_text(encoding="utf-8")
+    assert "  issues: write" in text.split("\njobs:")[0]
+    step = text.split("id: channels")[1].split("- name:")[0]
+    assert "GH_TOKEN: ${{ github.token }}" in step

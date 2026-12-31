@@ -5,7 +5,7 @@ __pycache__/
 .claude/
 .venv*/
 
-# Sync-pipeline scratch — only ical/*.ics and ical/changelog.jsonl are committed.
+# Sync-pipeline scratch: only ical/*.ics, changelog.jsonl and manual_blocks.json are committed.
 ical/*.raw.ics
 ical/*.candidate.ics
 ical/*.before.ics

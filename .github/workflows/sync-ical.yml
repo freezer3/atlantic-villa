@@ -15,6 +15,7 @@ on:
 permissions:
   contents: write
   actions: write # start the follow-up run ("Show the change on the site")
+  issues: write # report nights closed by hand on Airbnb (scripts/channel_sync.py)
 
 # Two overlapping runs would both insert the same new Airbnb/Booking event.
 concurrency:
@@ -190,6 +191,7 @@ jobs:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           # JSON {listing: Airbnb/Booking export URL}; listing names in scripts/channel_sync.py
           CHANNEL_ICAL_URLS: ${{ secrets.CHANNEL_ICAL_URLS }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           pip install --quiet google-auth==2.62.1 requests==2.34.2

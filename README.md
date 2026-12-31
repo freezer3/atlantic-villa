@@ -63,6 +63,14 @@ Google Calendar jest jedynym źródłem prawdy. Krok "Sync Airbnb / Booking" w `
 Eksport Airbnb nie pokazuje blokad z własnego importu ogłoszenia, więc dostępność sprawdza się na
 publicznej stronie ogłoszenia (np. `airbnb.com/rooms/<id>?check_in=...&check_out=...`).
 
+**Ręczna blokada na Airbnb** zostaje, gdy termin zwolni się w Google. Eksport Airbnb ją pokazuje, więc
+każdy przebieg porównuje go z Google. Noc zamknięta na Airbnb i wolna w Google przez co najmniej 2 dni
+trafia raz do issue z etykietą `portal-blocks`. Minimum nocy, wyprzedzenie, przygotowanie i okno
+rezerwacji nie dają zgłoszenia. Stan jest w `ical/manual_blocks.json` (`reported` = zgłoszona). Blokady
+przy samym dzisiejszym dniu (do 7 nocy) albo za oknem rezerwacji wyglądają jak te ustawienia, więc
+zgłoszenie przychodzi dopiero, gdy się od nich oddzielą. Ręcznych blokad na Bookingu nic nie wykrywa:
+jego eksport ma same rezerwacje, a przyczynę zamknięcia nocy widać tylko w extranecie po zalogowaniu.
+
 W extranecie Bookingu (Synchronizuj kalendarze -> "Zdecyduj, co chcesz eksportować") musi zostać
 **"Tylko zarezerwowane daty"**. Druga opcja może wysyłać też ręczne zamknięcia, które wtedy
 trafią do Google jako "Booking · ..." i będą blokować Airbnb.
