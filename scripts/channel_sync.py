@@ -103,7 +103,8 @@ API = "https://www.googleapis.com/calendar/v3/calendars"
 # Airbnb listing -> {night closed by hand: the day it was first seen, or REPORTED}
 BLOCKS_FILE = pathlib.Path("ical/manual_blocks.json")
 REPORTED = "reported"
-BLOCK_GRACE = 2 * DAY  # Airbnb re-reads the mirrors and updates linked listings within hours
+# Calendar days, so over 24 h. Airbnb re-reads the mirrors and updates linked listings within hours.
+BLOCK_GRACE = 2 * DAY
 MAX_NOTICE = 7 * DAY  # the longest advance notice Airbnb offers
 MAX_PREP = 2  # nights on each side of a stay, the longest preparation time Airbnb offers
 FEED_END = 360 * DAY  # Airbnb exports a year ahead; its booking window closes nights up to the end
@@ -379,7 +380,7 @@ def blocks_text(blocks: dict[str, set[dt.date]]) -> str:
 def report_blocks(due: dict[str, set[dt.date]]) -> bool:
     """Open one issue. Unassigned, unlike the outage issues of alert-router.yml: GitHub mails
     the assignee, and bookings are not the repo owner's to handle."""
-    body = f"""Te noce są wolne w Kalendarzu Google, a na Airbnb zamknięte od co najmniej 2 dni:
+    body = f"""Te noce są wolne w Kalendarzu Google, a na Airbnb zamknięte od ponad doby:
 
 {blocks_text(due)}
 
