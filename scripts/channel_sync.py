@@ -309,9 +309,9 @@ def manual_blocks(
 
     "Airbnb (Not available)" covers Airbnb's own rules too, told apart by their place: advance
     notice runs on from today, the booking window runs to the end of the export, preparation
-    time lies on both sides of a stay. A block that touches one of the first two is found once
-    the days have moved on. Minimum nights and the listing's own import are not in the export
-    (compared night by night with the host calendars, 31.12.2026)."""
+    time lies on both sides of a stay, where no other stay is. A block that touches one of the
+    first two is found once the days have moved on. Minimum nights and the listing's own import
+    are not in the export (compared night by night with the host calendars, 31.12.2026)."""
     stays: dict[str, set[Range]] = {}
     closed: dict[str, set[dt.date]] = {}
     for listing, text in feeds.items():
@@ -325,6 +325,7 @@ def manual_blocks(
         reserved = nights(stays[listing])
         exported = shut | reserved
         busy = reserved.union(*(google[unit] for unit in units))
+        unexplained = shut - busy
         taken = shut | busy
         rules = set()
         night = today
@@ -342,11 +343,10 @@ def manual_blocks(
             for start, checkout in ranges:  # a linked listing's stay brings its preparation too
                 for i in range(MAX_PREP):
                     before, after = start - DAY * (i + 1), checkout + DAY * i
-                    # Not taken: a stay from Google on the other side is no preparation time.
-                    if after not in exported or (before >= today and before not in exported):
+                    if after not in unexplained or (before >= today and before not in unexplained):
                         break
                     rules |= {before, after}
-        found[listing] = {night for night in shut - busy - rules if night >= today}
+        found[listing] = {night for night in unexplained - rules if night >= today}
     return found
 
 
@@ -425,7 +425,18 @@ def check_blocks(
 ) -> bool:
     """Compare, print, report and save the state. False when a due report did not go out."""
     airbnb = {name: text for name, text in healthy.items() if LISTINGS[name][0] == "Airbnb"}
-    found = manual_blocks(airbnb, google, today)
+    # A stay on a linked listing whose feed is down is closed here and unknown to Google.
+    down = {
+        unit
+        for name, (platform, _, units) in LISTINGS.items()
+        if platform == "Airbnb" and name not in healthy
+        for unit in units
+    }
+    found = {
+        name: blocked
+        for name, blocked in manual_blocks(airbnb, google, today).items()
+        if not down & set(LISTINGS[name][2])
+    }
     if any(found.values()):
         print(f"closed on Airbnb, free in Google:\n{blocks_text(found)}")
     if dry_run:

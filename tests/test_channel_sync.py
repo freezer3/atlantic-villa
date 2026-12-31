@@ -461,9 +461,24 @@ def test_block_on_one_side_of_an_airbnb_stay_or_longer_than_preparation_is_found
     assert found(both) == stay("2027-01-01", "2027-01-04") | stay("2027-01-11", "2027-01-14")
 
 
-def test_gap_between_an_airbnb_stay_and_a_stay_from_google_is_found():
-    text = feed(("20270105", "20270106", CLOSED), ("20270106", "20270109", "Reserved"))
-    assert found(text, stay("2027-01-09", "2027-01-22")) == stay("2027-01-05", "2027-01-06")
+@pytest.mark.parametrize("next_stay", [None, "Reserved", CLOSED])
+def test_block_before_an_airbnb_stay_with_a_same_day_turnover_is_found(next_stay):
+    """The next stay comes from Google only, from Airbnb, or from a linked listing."""
+    events = [("20270105", "20270106", CLOSED), ("20270106", "20270109", "Reserved")]
+    if next_stay:
+        events.append(("20270109", "20270122", next_stay))
+    cliffs = stay("2027-01-06", "2027-01-22")
+    assert found(feed(*events), cliffs) == stay("2027-01-05", "2027-01-06")
+
+
+def test_nothing_is_judged_while_a_linked_feed_is_down(capsys):
+    """A new villa stay closes Cliffs before the villa feed, and so Google, knows it."""
+    closed = {"airbnb-cliffs": feed(("20270505", "20270510", CLOSED)), "airbnb-gardens": feed()}
+    google = {"cliffs": set(), "gardens": set()}
+    channel_sync.check_blocks(closed, google, TODAY, dry_run=True)
+    assert "2027-05-05" not in capsys.readouterr().out
+    channel_sync.check_blocks(closed | {"airbnb-villa": feed()}, google, TODAY, dry_run=True)
+    assert "- Cliffs: od 2027-05-05 do 2027-05-10" in capsys.readouterr().out
 
 
 def test_advance_notice_is_not_a_block_but_a_long_block_from_today_is():
