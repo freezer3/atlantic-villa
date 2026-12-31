@@ -342,7 +342,8 @@ def manual_blocks(
             for start, checkout in ranges:  # a linked listing's stay brings its preparation too
                 for i in range(MAX_PREP):
                     before, after = start - DAY * (i + 1), checkout + DAY * i
-                    if after not in taken or (before >= today and before not in taken):
+                    # Not taken: a stay from Google on the other side is no preparation time.
+                    if after not in exported or (before >= today and before not in exported):
                         break
                     rules |= {before, after}
         found[listing] = {night for night in shut - busy - rules if night >= today}
@@ -401,6 +402,42 @@ synchronizacja nie zgłosi drugi raz, więc zamknij issue po decyzji."""
         print(f"could not report the blocked nights ({type(err).__name__}), next run tries again")
         return False
     return True
+
+
+def google_nights(
+    existing: dict[str, list[dict]], inserts: list[tuple[str, dict]], deletes: list[tuple[str, str]]
+) -> dict[str, set[dt.date]]:
+    """Apartment -> busy nights once the planned changes are written."""
+    gone = {ev_id for _, ev_id in deletes}
+    return {
+        unit: nights(
+            rng
+            for ev in [ev for ev in events if ev["id"] not in gone]
+            + [body for apt, body in inserts if apt == unit]
+            if (rng := gcal_range(ev))
+        )
+        for unit, events in existing.items()
+    }
+
+
+def check_blocks(
+    healthy: dict[str, str], google: dict[str, set[dt.date]], today: dt.date, dry_run: bool = False
+) -> bool:
+    """Compare, print, report and save the state. False when a due report did not go out."""
+    airbnb = {name: text for name, text in healthy.items() if LISTINGS[name][0] == "Airbnb"}
+    found = manual_blocks(airbnb, google, today)
+    if any(found.values()):
+        print(f"closed on Airbnb, free in Google:\n{blocks_text(found)}")
+    if dry_run:
+        return True
+    state = json.loads(BLOCKS_FILE.read_text("utf-8")) if BLOCKS_FILE.exists() else {}
+    state, due = track_blocks(state, found, today)
+    sent = not due or report_blocks(due)
+    if sent:
+        for listing, blocked in due.items():
+            state[listing] |= {str(night): REPORTED for night in blocked}
+    BLOCKS_FILE.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", "utf-8")
+    return sent
 
 
 def _list_events(session, cal_id: str, today: dt.date) -> list[dict]:
@@ -505,27 +542,10 @@ def main(argv: list[str]) -> int:
     for name, state in sorted(status.items()):
         print(f"{name}: {state}")
     failed = any(state != "ok" for state in status.values())
-    gone = {ev_id for _, ev_id in deletes}
-    google = {
-        unit: nights(
-            rng
-            for ev in [ev for ev in events if ev["id"] not in gone]
-            + [body for apt, body in inserts if apt == unit]
-            if (rng := gcal_range(ev))
-        )
-        for unit, events in existing.items()
-    }
-    healthy = {
-        name: feeds[name]
-        for name, (platform, _, _) in LISTINGS.items()
-        if platform == "Airbnb" and status[name] == "ok"
-    }
-    found = manual_blocks(healthy, google, today)
-    tracked = json.loads(BLOCKS_FILE.read_text("utf-8")) if BLOCKS_FILE.exists() else {}
-    tracked, due = track_blocks(tracked, found, today)
-    if any(found.values()):
-        print(f"closed on Airbnb, free in Google:\n{blocks_text(found)}")
+    google = google_nights(existing, inserts, deletes)
+    healthy = {name: text for name, text in feeds.items() if status[name] == "ok"}
     if args.dry_run:
+        check_blocks(healthy, google, today, dry_run=True)
         return int(failed)
 
     # Mirrors first: they are already complete, so a failing Google write never stops
@@ -543,12 +563,8 @@ def main(argv: list[str]) -> int:
         r = session.delete(f"{API}/{CALENDARS[apt]}/events/{ev_id}", timeout=30)
         if r.status_code != 410:  # 410 = already deleted
             r.raise_for_status()
-    if due and report_blocks(due):
-        for listing, blocked in due.items():
-            tracked[listing] |= {str(night): REPORTED for night in blocked}
-        due = {}
-    BLOCKS_FILE.write_text(json.dumps(tracked, indent=2, sort_keys=True) + "\n", "utf-8")
-    return int(failed or bool(due))
+    # Last: a problem with the report must not stop the bookings.
+    return int(not check_blocks(healthy, google, today) or failed)
 
 
 if __name__ == "__main__":

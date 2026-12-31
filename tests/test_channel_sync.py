@@ -461,6 +461,11 @@ def test_block_on_one_side_of_an_airbnb_stay_or_longer_than_preparation_is_found
     assert found(both) == stay("2027-01-01", "2027-01-04") | stay("2027-01-11", "2027-01-14")
 
 
+def test_gap_between_an_airbnb_stay_and_a_stay_from_google_is_found():
+    text = feed(("20270105", "20270106", CLOSED), ("20270106", "20270109", "Reserved"))
+    assert found(text, stay("2027-01-09", "2027-01-22")) == stay("2027-01-05", "2027-01-06")
+
+
 def test_advance_notice_is_not_a_block_but_a_long_block_from_today_is():
     assert not found(feed(("20261107", "20261109", CLOSED)))
     busy_until_tomorrow = stay("2026-11-05", "2026-11-08")
@@ -536,6 +541,16 @@ def test_run_reports_the_block_and_retries_when_github_fails(monkeypatch, tmp_pa
         )
         assert "--assignee" not in calls[-1]  # GitHub would mail the repo owner about a booking
         assert channel_sync.main([]) == 0 and len(calls) == 2
+
+
+def test_broken_state_file_does_not_stop_the_bookings(monkeypatch, tmp_path):
+    fake_google(monkeypatch, tmp_path, [])
+    monkeypatch.setattr(channel_sync, "_fetch", lambda _name, _url: feed())
+    (tmp_path / "ical").mkdir()
+    (tmp_path / "ical/manual_blocks.json").write_text("{")
+    with pytest.raises(json.JSONDecodeError):  # the run goes red
+        channel_sync.main([])
+    assert (tmp_path / "ical/mirror/booking-cliffs.ics").exists()
 
 
 def test_workflow_may_open_the_issue():
